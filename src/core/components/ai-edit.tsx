@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react"
 import type { ReactNode } from "react"
 import { createRoot } from "react-dom/client"
 import { Plugin, PluginKey } from "@tiptap/pm/state"
+import type { EditorState } from "@tiptap/pm/state"
 import { Decoration, DecorationSet } from "@tiptap/pm/view"
 import type { Editor } from "@tiptap/react"
 import { AlertCircleIcon, CheckIcon, Loader2Icon, Undo2Icon } from "lucide-react"
@@ -16,6 +17,7 @@ type AiState = {
   from: number // texto que se reescribe, en coords del doc
   to: number
   skill: number
+  inline?: boolean // selección dentro del bloque (burbuja): resalte en línea, no bloque teñido
   phase: "loading" | "preview" | "error"
   result?: string
   error?: string
@@ -23,6 +25,15 @@ type AiState = {
 const key = new PluginKey<AiState | null>("aiEdit")
 const setState = (editor: Editor, s: AiState | null) =>
   editor.view.dispatch(editor.state.tr.setMeta(key, { set: s }))
+
+// La burbuja de formato se oculta mientras hay una Habilidad en curso.
+export const aiActive = (state: EditorState) => !!key.getState(state)
+
+// `run` de cada editor, para que la burbuja dispare Habilidades sin registrar el plugin otra vez.
+const runners = new WeakMap<Editor, Run>()
+type Run = (pos: number, skill: number, range?: { from: number; to: number }) => void
+export const runAiEdit: (editor: Editor, ...a: Parameters<Run>) => void = (editor, ...a) =>
+  runners.get(editor)?.(...a)
 
 const surface =
   "-mx-3 my-4 flex min-h-14 items-center gap-3 rounded-lg border border-foreground/8 bg-secondary px-5 py-3 text-base shadow-lg animate-in fade-in-0 slide-in-from-top-1 duration-100 motion-reduce:animate-none"
@@ -94,7 +105,9 @@ export function useAiEdit(editor: Editor) {
     const s = cur()
     if (!s?.result) return
     // Un solo tr: el plugin se cierra con el mismo meta, un ⌘Z deshace todo.
-    // ponytail: reemplaza texto plano (pierde marcas inline, como color/highlight).
+    // ponytail: reemplaza texto plano (pierde marcas inline, como color/highlight). Decisión
+    // ticket 08: en una selección, las marcas DENTRO del rango (negrita, itálica…) se pierden
+    // igual; el resto del bloque conserva las suyas.
     editor.view.dispatch(
       editor.state.tr
         .replaceWith(s.from, s.to, editor.schema.text(s.result))
@@ -103,14 +116,21 @@ export function useAiEdit(editor: Editor) {
     editor.commands.focus()
   }
 
-  const run = (pos: number, skill: number) => {
+  // Sin `range` reescribe el bloque entero; con `range` (burbuja) solo esa selección del bloque.
+  const run: Run = (pos, skill, range) => {
     const node = editor.state.doc.nodeAt(pos)
     if (!node?.isTextblock) return
-    const base = { pos, from: pos + 1, to: pos + 1 + node.content.size, skill }
+    const base = {
+      pos,
+      from: range?.from ?? pos + 1,
+      to: range?.to ?? pos + 1 + node.content.size,
+      inline: !!range,
+      skill,
+    }
     abort.current?.abort()
     const ctl = (abort.current = new AbortController())
     setState(editor, { ...base, phase: "loading" })
-    runEditSkill(skill, node.textContent, ctl.signal).then(
+    runEditSkill(skill, editor.state.doc.textBetween(base.from, base.to), ctl.signal).then(
       (result) => !ctl.signal.aborted && setState(editor, { ...base, phase: "preview", result }),
       (e: Error) =>
         !ctl.signal.aborted && setState(editor, { ...base, phase: "error", error: e.message }),
@@ -120,6 +140,7 @@ export function useAiEdit(editor: Editor) {
   // Siempre apunta al closure más reciente (el plugin se registra una sola vez).
   const ctl = useRef({ accept, discard })
   ctl.current = { accept, discard }
+  runners.set(editor, run)
 
   useEffect(() => {
     const plugin = new Plugin<AiState | null>({
@@ -143,9 +164,11 @@ export function useAiEdit(editor: Editor) {
           if (!s || !state.doc.nodeAt(s.pos)) return null
           const stop = { stopEvent: () => true, ignoreSelection: true }
           const decos = [
-            Decoration.node(s.pos, s.pos + state.doc.nodeAt(s.pos)!.nodeSize, {
-              class: "ai-edit-block",
-            }),
+            s.inline
+              ? Decoration.inline(s.from, s.to, { class: "ai-edit-sel" })
+              : Decoration.node(s.pos, s.pos + state.doc.nodeAt(s.pos)!.nodeSize, {
+                  class: "ai-edit-block",
+                }),
             Decoration.widget(
               s.pos,
               widget(() => (

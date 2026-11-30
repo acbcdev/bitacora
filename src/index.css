@@ -794,6 +794,10 @@
   border-radius: var(--radius-sm);
   box-shadow: 0 0 0 8px color-mix(in oklab, var(--foreground) 9%, transparent);
 }
+.ProseMirror .ai-edit-sel {
+  background: color-mix(in oklab, var(--foreground) 9%, transparent);
+  border-radius: var(--radius-sm);
+}
 .ProseMirror .ai-edit-del {
   color: var(--muted-foreground);
   text-decoration: line-through;

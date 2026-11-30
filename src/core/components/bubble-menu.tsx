@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { BubbleMenu } from "@tiptap/react/menus"
+import { PluginKey } from "@tiptap/pm/state"
 import { useEditorState } from "@tiptap/react"
 import type { Editor } from "@tiptap/react"
 import { NodeRangeSelection } from "@tiptap/extension-node-range"
@@ -25,6 +26,8 @@ import { cn } from "@/core/lib/utils"
 import { Popover, PopoverContent, PopoverTrigger } from "@/core/ui/popover"
 import { preventFocus } from "@/core/components/prevent-focus"
 import { NODE } from "@/core/lib/tiptap-markdown"
+import { aiActive, runAiEdit } from "@/core/components/ai-edit"
+import { EDIT_SKILLS } from "@/core/agent/edit-skill"
 
 // Bubble de formato (spec .scratch/editor-notion-ux, historia 4). Toolbar de UNA fila (variante A
 // del prototipo, elegida sobre panel por secciones y menú de comandos): select de bloque a la
@@ -50,6 +53,7 @@ export const PALETTE = [
 // (identidad), así que un literal en JSX re-dispachearía en cada render del editor.
 // top-start: anclado al inicio de la selección — formatear (p.ej. code, que ensancha el texto)
 // no recentra ni mueve el bubble.
+const BUBBLE_KEY = new PluginKey("formatBubble")
 const BUBBLE_OPTIONS = { placement: "top-start", offset: 8 } as const
 
 // Clases compartidas de los botones de la grilla: hover con el accent del UI; activo =
@@ -265,16 +269,19 @@ export function FormatBubbleMenu({ editor }: { editor: Editor }) {
       code: ed.isActive("code"),
       color: PALETTE.find((p) => ed.isActive("textStyle", { color: p.text }))?.text ?? null,
       highlight: PALETTE.find((p) => ed.isActive("highlight", { color: p.bg }))?.bg ?? null,
+      // ponytail: la Habilidad reescribe un solo bloque; si la selección cruza bloques, deshabilitada.
+      oneBlock: ed.state.selection.$from.sameParent(ed.state.selection.$to),
       block: BLOCKS.find((b) => b.isActive(ed))?.name ?? "Texto normal",
     }),
   })
   const [colorOpen, setColorOpen] = useState(false)
   const [highlightOpen, setHighlightOpen] = useState(false)
   const [turnOpen, setTurnOpen] = useState(false)
+  const [skillsOpen, setSkillsOpen] = useState(false)
 
   // Esc con popover abierto: cierra el popover y nada más (capture: el editor no ve la tecla y
   // no blur-ea). Sin esto, Esc caía al editor y lo sacaba de foco con el popover flotando.
-  const open = colorOpen || highlightOpen || turnOpen
+  const open = colorOpen || highlightOpen || turnOpen || skillsOpen
   useEffect(() => {
     if (!open) return
     const onKey = (e: KeyboardEvent) => {
@@ -284,6 +291,7 @@ export function FormatBubbleMenu({ editor }: { editor: Editor }) {
       setColorOpen(false)
       setHighlightOpen(false)
       setTurnOpen(false)
+      setSkillsOpen(false)
       popoverOpen.current = false
     }
     document.addEventListener("keydown", onKey, true)
@@ -308,6 +316,8 @@ export function FormatBubbleMenu({ editor }: { editor: Editor }) {
       from: number
       to: number
     }) => {
+      // Habilidad en curso: la burbuja se va (la barra de la Habilidad toma el control).
+      if (aiActive(state)) return false
       if (popoverOpen.current) return true
       if (!ed.isEditable || state.selection.empty || !view.hasFocus()) return false
       // Selección de bloques (node-range) o drag en curso: NUNCA bubble — es modal de
@@ -340,6 +350,15 @@ export function FormatBubbleMenu({ editor }: { editor: Editor }) {
     popoverOpen.current = false
     if (kind === "color") setColorOpen(false)
     else setHighlightOpen(false)
+  }
+
+  function runSkill(skill: number) {
+    const { $from, from, to } = editor.state.selection
+    popoverOpen.current = false
+    setSkillsOpen(false)
+    // El plugin del bubble solo reevalúa shouldShow si cambia la selección o el doc: se lo oculta a mano.
+    editor.view.dispatch(editor.state.tr.setMeta(BUBBLE_KEY, "hide"))
+    runAiEdit(editor, $from.before(), skill, { from, to })
   }
 
   function applyBlock(index: number) {
@@ -459,6 +478,7 @@ export function FormatBubbleMenu({ editor }: { editor: Editor }) {
   return (
     <BubbleMenu
       editor={editor}
+      pluginKey={BUBBLE_KEY}
       shouldShow={shouldShow}
       // Delay de aparición: con 0 el bubble saltaba al instante con cualquier selección
       // (molesto cuando no lo querés). ~350ms = tiempo de Notion para aparecer tras
@@ -474,12 +494,20 @@ export function FormatBubbleMenu({ editor }: { editor: Editor }) {
         className="flex items-center gap-0.5 rounded-pill border border-border bg-popover p-1 shadow-md"
       >
         {/* PROTOTYPE (prototype/editar-con-ia): Habilidades sobre el texto seleccionado. */}
-        <Popover>
+        <Popover
+          open={skillsOpen}
+          onOpenChange={(o) => {
+            popoverOpen.current = o
+            setSkillsOpen(o)
+          }}
+        >
           <PopoverTrigger asChild>
             <button
               type="button"
               aria-label="Habilidades"
-              className="flex h-8 items-center gap-2 rounded-pill pr-2.5 pl-3 text-sm font-semibold whitespace-nowrap outline-none transition-colors hover:bg-muted"
+              disabled={!active.oneBlock}
+              title={active.oneBlock ? undefined : "Seleccioná texto de un solo bloque"}
+              className="flex h-8 items-center gap-2 rounded-pill pr-2.5 pl-3 text-sm font-semibold whitespace-nowrap outline-none transition-colors hover:bg-muted disabled:pointer-events-none disabled:opacity-50"
             >
               <span className="text-muted-foreground">
                 <WandSparklesIcon size={16} />
@@ -494,19 +522,14 @@ export function FormatBubbleMenu({ editor }: { editor: Editor }) {
             onOpenAutoFocus={(e) => e.preventDefault()}
             onCloseAutoFocus={(e) => e.preventDefault()}
           >
-            {["Mejora la redacción", "Revisa", "Acorta", "Traduce al inglés"].map((label, i) => (
+            {EDIT_SKILLS.map((sk, i) => (
               <button
-                key={label}
+                key={sk.label}
                 type="button"
-                onClick={() => {
-                  const { from, to } = editor.state.selection
-                  editor.view.dom.dispatchEvent(
-                    new CustomEvent("proto-edit-ai", { detail: { range: { from, to }, skill: i } }),
-                  )
-                }}
+                onClick={() => runSkill(i)}
                 className="flex w-full items-center rounded-md px-2 py-1.5 text-left text-sm transition-colors hover:bg-muted"
               >
-                {label}
+                {sk.label}
               </button>
             ))}
           </PopoverContent>
