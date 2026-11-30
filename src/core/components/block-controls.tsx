@@ -46,6 +46,7 @@ import {
 import { preventFocus } from "@/core/components/prevent-focus"
 import { toast } from "sonner"
 import { docToMarkdown, NODE } from "@/core/lib/tiptap-markdown"
+import { useAiEdit } from "@/core/components/ai-edit"
 import { editEmptyMath } from "@/core/components/ecuacion"
 
 // Bloques: + ⋮⋮ en el margen izquierdo del bloque hovered (spec historia 6, issue 05).
@@ -343,6 +344,7 @@ export function BlockControls({
   const [dragging, setDragging] = useState(false)
   const [line, setLine] = useState<DropLine | null>(null)
   const [menuOpen, setMenuOpen] = useState(false)
+  const runAi = useAiEdit(editor)
   const menuOpenRef = useRef(false)
   useEffect(() => {
     menuOpenRef.current = menuOpen
@@ -726,7 +728,7 @@ export function BlockControls({
                 if (!editor.isDestroyed) editor.view.focus()
               }}
             >
-              {target.current ? blockMenu(target.current, editor, selRef.current) : null}
+              {target.current ? blockMenu(target.current, editor, runAi, selRef.current) : null}
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
@@ -816,9 +818,15 @@ const AI_SKILLS = [
   { label: "Acorta", Icon: ScissorsIcon },
   { label: "Traduce al inglés", Icon: LanguagesIcon },
 ]
-const AI_EDITABLE = new Set(["paragraph", "heading", "listItem", "taskItem", "blockquote"])
+// ponytail: v1 del ticket 02 solo párrafo; heading/cita (04), listas (05) y N bloques (07) lo amplían.
+const AI_EDITABLE = new Set(["paragraph"])
 
-function blockMenu(t: BlockTarget, editor: Editor, sel: BlockTarget[] = []): ReactNode {
+function blockMenu(
+  t: BlockTarget,
+  editor: Editor,
+  runAi: (pos: number, skill: number) => void,
+  sel: BlockTarget[] = [],
+): ReactNode {
   const stale = () => !t.node.eq(editor.state.doc.nodeAt(t.pos) ?? ({} as Node))
   const multi = sel.length > 1
   const label = multi ? `${sel.length} bloques` : blockLabel(editor.state.doc, t)
@@ -871,11 +879,8 @@ function blockMenu(t: BlockTarget, editor: Editor, sel: BlockTarget[] = []): Rea
         <DropdownMenuShortcut>Del</DropdownMenuShortcut>
       </DropdownMenuItem>
       <DropdownMenuSeparator />
-      {/* PROTOTYPE (prototype/editar-con-ia): el ticket 02 reemplaza esto por la implementación real. */}
       <DropdownMenuSub>
-        <DropdownMenuSubTrigger
-          disabled={!(multi ? sel : [t]).every((b) => AI_EDITABLE.has(b.node.type.name))}
-        >
+        <DropdownMenuSubTrigger disabled={multi || !AI_EDITABLE.has(t.node.type.name)}>
           <WandSparklesIcon className={itemIcon} /> Habilidades
         </DropdownMenuSubTrigger>
         <DropdownMenuSubContent className="min-w-48">
@@ -884,11 +889,7 @@ function blockMenu(t: BlockTarget, editor: Editor, sel: BlockTarget[] = []): Rea
               key={skill}
               onSelect={() => {
                 if (stale()) return
-                editor.view.dom.dispatchEvent(
-                  new CustomEvent("proto-edit-ai", {
-                    detail: { positions: (multi ? sel : [t]).map((b) => b.pos), skill: i },
-                  }),
-                )
+                runAi(t.pos, i)
               }}
             >
               <Icon className={itemIcon} /> {skill}
@@ -896,9 +897,7 @@ function blockMenu(t: BlockTarget, editor: Editor, sel: BlockTarget[] = []): Rea
           ))}
         </DropdownMenuSubContent>
       </DropdownMenuSub>
-      <DropdownMenuItem
-        onSelect={() => editor.view.dom.dispatchEvent(new CustomEvent("proto-ask-ai"))}
-      >
+      <DropdownMenuItem disabled>
         <SparklesIcon className={itemIcon} /> Preguntar a la IA
       </DropdownMenuItem>
     </>

@@ -46,9 +46,6 @@ const Notebook = lazy(() => import("@/notebooks/notebook").then((m) => ({ defaul
 const Note = lazy(() => import("@/notes/note").then((m) => ({ default: m.Note })))
 // Login también: quien ya tiene sesión nunca lo baja.
 const Login = lazy(() => import("@/login/login").then((m) => ({ default: m.Login })))
-const ProtoEditarIa = lazy(() =>
-  import("@/prototypes/editar-con-ia/page").then((m) => ({ default: m.ProtoEditarIa })),
-)
 const Settings = lazy(() => import("@/settings/settings").then((m) => ({ default: m.Settings })))
 
 export function App() {
@@ -364,9 +361,6 @@ function Shell({ user }: { user: AuthUser }) {
                   es /notebook/:id/:noteId de arriba. */}
                   <Route path="/note/:id" element={<Note focus={focus} onToggleFocus={exit} />} />
                   <Route path="/chat/:id" element={<ChatRoute />} />
-                  {import.meta.env.DEV && (
-                    <Route path="/prototypes/editar-con-ia" element={<ProtoEditarIa />} />
-                  )}
                 </Routes>
               </Suspense>
             </ErrorBoundary>

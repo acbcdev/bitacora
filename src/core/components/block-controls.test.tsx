@@ -1,5 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { TextSelection } from "@tiptap/pm/state"
+import { undo } from "@tiptap/pm/history"
+import { MockLanguageModelV4 } from "ai/test"
 import type { EditorView } from "@tiptap/pm/view"
 import { Editor } from "@/core/components/editor"
 import { blockLabel } from "@/core/components/block-controls"
@@ -15,6 +17,42 @@ import type { TiptapDoc } from "@/core/types/database"
 // - Drag reordena; durante el drag aparece la línea guía de 2px.
 // - El asa también aparece con el cursor en el gutter a la altura del bloque (mapeo por Y,
 //   detección de zona propia — sin mousemove sintético).
+
+// Modelo mockeado: el Proveedor se siembra en localStorage; createModel devuelve el mock (sin red).
+vi.mock("@/core/agent/provider", async (orig) => ({
+  ...(await orig<object>()),
+  createModel: async () =>
+    new MockLanguageModelV4({
+      doGenerate: async () => ({
+        content: [{ type: "text", text: "Dos corto" }],
+        finishReason: { unified: "stop", raw: "stop" },
+        usage: {
+          inputTokens: { total: 1, noCache: 1, cacheRead: 0, cacheWrite: 0 },
+          outputTokens: { total: 1, text: 1, reasoning: 0 },
+        },
+        warnings: [],
+      }),
+    }),
+}))
+
+beforeEach(() => {
+  localStorage.setItem(
+    "bita-agent-provider",
+    JSON.stringify({
+      providers: [
+        {
+          id: "p",
+          kind: "anthropic",
+          name: "A",
+          apiKey: "k",
+          models: [{ id: "m", visible: true }],
+        },
+      ],
+      active: { providerId: "p", modelId: "m" },
+    }),
+  )
+})
+afterEach(() => localStorage.clear())
 
 beforeAll(() => {
   document.elementFromPoint = () => null
@@ -210,14 +248,54 @@ describe("menú del ⋮⋮", () => {
     await waitFor(() => expect(writeText).toHaveBeenCalledWith("## Dos"))
   })
 
-  // PROTOTYPE: el ticket 02 lo reemplaza por tests de Habilidades con el modelo mockeado.
-  test("Preguntar a la IA y Habilidades están habilitados", async () => {
-    const { view } = await setup()
-    await openMenu(view, "Dos")
-    const ia = await screen.findByRole("menuitem", { name: /Preguntar a la IA/ })
-    expect(ia).not.toHaveAttribute("aria-disabled", "true")
-    const skills = await screen.findByRole("menuitem", { name: /Habilidades/ })
-    expect(skills).not.toHaveAttribute("aria-disabled", "true")
+  describe("Habilidades", () => {
+    const run = async (view: EditorView, text: string, skill: RegExp) => {
+      await openMenu(view, text)
+      fireEvent.click(await screen.findByRole("menuitem", { name: /Habilidades/ }))
+      fireEvent.click(await screen.findByRole("menuitem", { name: skill }))
+    }
+
+    test("habilitado en párrafo; el placeholder 'Pronto' ya no existe", async () => {
+      const { view } = await setup()
+      await openMenu(view, "Dos")
+      const skills = await screen.findByRole("menuitem", { name: /Habilidades/ })
+      expect(skills).not.toHaveAttribute("aria-disabled", "true")
+      expect(screen.queryByText("Pronto")).toBeNull()
+    })
+
+    test("Aceptar reemplaza el texto en un paso; ⌘Z lo restaura", async () => {
+      const { view, onChange } = await setup()
+      await run(view, "Dos", /Acorta/)
+      await screen.findByText(/Trabajando/)
+      // Propuesta abierta: el doc no cambió (nada que autosavear).
+      expect(view.state.doc.child(1).textContent).toBe("Dos")
+      expect(onChange).not.toHaveBeenCalled()
+
+      fireEvent.click(await screen.findByRole("button", { name: /Aceptar/ }))
+      await waitFor(() => expect(view.state.doc.child(1).textContent).toBe("Dos corto"))
+      expect(view.state.doc.childCount).toBe(3)
+
+      undo(view.state, view.dispatch)
+      expect(view.state.doc.child(1).textContent).toBe("Dos")
+    })
+
+    test("Esc descarta y deja el documento idéntico", async () => {
+      const { view } = await setup()
+      const before = view.state.doc
+      await run(view, "Dos", /Acorta/)
+      await screen.findByRole("button", { name: /Aceptar/ })
+      fireEvent.keyDown(window, { key: "Escape" })
+      await waitFor(() => expect(screen.queryByRole("button", { name: /Aceptar/ })).toBeNull())
+      expect(view.state.doc.eq(before)).toBe(true)
+    })
+
+    test("editar el documento con la propuesta abierta cierra la barra", async () => {
+      const { view } = await setup()
+      await run(view, "Dos", /Acorta/)
+      await screen.findByRole("button", { name: /Aceptar/ })
+      view.dispatch(view.state.tr.insertText("x", 1))
+      await waitFor(() => expect(screen.queryByRole("button", { name: /Aceptar/ })).toBeNull())
+    })
   })
 
   // Desplegable (editor-blocks/01): hover en el título agarra el bloque entero, no el summary.

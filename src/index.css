@@ -787,3 +787,19 @@
 .theme-switching * {
   view-transition-name: none !important;
 }
+
+/* Habilidades inline (Acción AI): bloque teñido mientras trabaja y diff en línea de la propuesta. */
+.ProseMirror .ai-edit-block {
+  background: color-mix(in oklab, var(--foreground) 9%, transparent);
+  border-radius: var(--radius-sm);
+  box-shadow: 0 0 0 8px color-mix(in oklab, var(--foreground) 9%, transparent);
+}
+.ProseMirror .ai-edit-del {
+  color: var(--muted-foreground);
+  text-decoration: line-through;
+  margin-right: 0.15em;
+}
+.ProseMirror .ai-edit-ins {
+  color: var(--signal);
+  margin-right: 0.3em;
+}

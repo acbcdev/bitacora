@@ -1,0 +1,70 @@
+import { createModel, parseAgentSettings, PROVIDER_KEY, resolveActive } from "@/core/agent/provider"
+
+// Habilidades inline (Acción AI): un preset = un prompt de sistema fijo, una sola llamada sin tools
+// ni chat. Comparten el Proveedor y el modelo activos con el Agente (ADR 0027).
+const RULE =
+  "Devolvé SOLO el texto reescrito: sin explicaciones, sin comillas, sin cercos de código. Mismo idioma que el original, salvo que la tarea sea traducir."
+export const EDIT_SKILLS = [
+  {
+    label: "Mejora la redacción",
+
+    task: "Mejorá la redacción del texto: más claro y fluido, sin cambiar el sentido.",
+  },
+  {
+    label: "Revisa",
+
+    task: "Corregí ortografía y gramática del texto sin cambiar nada más.",
+  },
+  { label: "Acorta", task: "Acortá el texto conservando la idea." },
+  {
+    label: "Traduce al inglés",
+
+    task: "Traducí el texto al inglés.",
+  },
+] as const
+
+// ponytail: sin streaming, una generación completa. Sumarlo si la espera molesta.
+export async function runEditSkill(skill: number, text: string, abortSignal: AbortSignal) {
+  const active = resolveActive(parseAgentSettings(localStorage.getItem(PROVIDER_KEY)))
+  if (!active) throw new Error("Configurá un Proveedor para usar la IA")
+  const model = await createModel(active.provider, active.modelId)
+  // El SDK baja recién acá, no con el bundle principal.
+  const { generateText } = await import("ai")
+  const { text: out } = await generateText({
+    model,
+    instructions: `${EDIT_SKILLS[skill].task}\n${RULE}`,
+    prompt: text,
+    abortSignal,
+  })
+  if (!out.trim()) throw new Error("La IA devolvió una respuesta vacía")
+  return out.trim()
+}
+
+// Diff por palabras (LCS). ponytail: O(n·m) alcanza para un bloque; ignora marcas inline.
+export type Op = { t: "eq" | "del" | "ins"; s: string }
+export function diffWords(a: string, b: string): Op[] {
+  const x = a.split(/(\s+)/).filter(Boolean)
+  const y = b.split(/(\s+)/).filter(Boolean)
+  const L = Array.from({ length: x.length + 1 }, () => Array<number>(y.length + 1).fill(0))
+  for (let i = x.length - 1; i >= 0; i--)
+    for (let j = y.length - 1; j >= 0; j--)
+      L[i][j] = x[i] === y[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1])
+  const ops: Op[] = []
+  let i = 0
+  let j = 0
+  while (i < x.length || j < y.length) {
+    if (i < x.length && j < y.length && x[i] === y[j]) {
+      ops.push({ t: "eq", s: x[i++] })
+      j++
+    } else if (j < y.length && (i === x.length || L[i][j + 1] >= L[i + 1][j]))
+      ops.push({ t: "ins", s: y[j++] })
+    else ops.push({ t: "del", s: x[i++] })
+  }
+  // Rachas del mismo tipo = un solo tramo ("el cerebro olvida" es UN tachado, no tres).
+  return ops.reduce<Op[]>((acc, op) => {
+    const last = acc[acc.length - 1]
+    if (last?.t === op.t) last.s += op.s
+    else acc.push({ ...op })
+    return acc
+  }, [])
+}
