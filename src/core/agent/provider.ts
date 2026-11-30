@@ -23,6 +23,7 @@ export type ActiveModel = { providerId: string; modelId: string }
 export type AgentSettings = {
   providers: ProviderConfig[]
   active: ActiveModel | null
+  skillModel?: ActiveModel | null // Habilidades inline; sin él usan el activo del chat
 }
 
 export const PROVIDER_KEY = "bita-agent-provider"
@@ -103,6 +104,14 @@ export function resolveActive(
   const hit =
     all.find((m) => m.provider.id === s.active?.providerId && m.id === s.active.modelId) ?? all[0]
   return hit ? { provider: hit.provider, modelId: hit.id } : null
+}
+
+// Modelo de las Habilidades: el elegido aparte si sigue visible, si no el del chat.
+export function resolveSkillModel(s: AgentSettings) {
+  const hit = visibleModels(s).find(
+    (m) => m.provider.id === s.skillModel?.providerId && m.id === s.skillModel.modelId,
+  )
+  return hit ? { provider: hit.provider, modelId: hit.id } : resolveActive(s)
 }
 
 export function withoutProvider(s: AgentSettings, id: string): AgentSettings {

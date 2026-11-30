@@ -18,7 +18,12 @@ import {
   saveApprovalLevel,
   type ApprovalLevel,
 } from "@/core/agent/approval"
-import { saveAgentSettings, visibleModels } from "@/core/agent/provider"
+import {
+  saveAgentSettings,
+  visibleModels,
+  type ActiveModel,
+  type AgentSettings,
+} from "@/core/agent/provider"
 import { useAgentSettings } from "@/agent/use-provider"
 import { ProviderSettings } from "@/agent/provider-settings"
 import { SkillsSettings } from "@/agent/skills-settings"
@@ -52,11 +57,60 @@ const LEVEL_INFO: Record<ApprovalLevel, { icon: typeof Hand; desc: string }> = {
   },
 }
 
+const CHAT = "chat"
+
+// Select de modelos visibles; `sameAsChat` agrega la opción que borra el override.
+function ModelSelect({
+  label,
+  value,
+  settings,
+  sameAsChat,
+  onChange,
+}: {
+  label: string
+  value: string
+  settings: AgentSettings
+  sameAsChat?: boolean
+  onChange: (m: ActiveModel | null) => void
+}) {
+  return (
+    <Select
+      value={value}
+      onValueChange={(v) => {
+        if (v === CHAT) return onChange(null)
+        const [providerId, modelId] = v.split("::")
+        onChange({ providerId, modelId })
+      }}
+    >
+      <SelectTrigger aria-label={label}>
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {sameAsChat && <SelectItem value={CHAT}>Mismo que el chat</SelectItem>}
+        {settings.providers.map((p) => (
+          <SelectGroup key={p.id}>
+            <SelectLabel>{p.name}</SelectLabel>
+            {p.models
+              .filter((m) => m.visible)
+              .map((m) => (
+                <SelectItem key={m.id} value={`${p.id}::${m.id}`}>
+                  {m.id}
+                </SelectItem>
+              ))}
+          </SelectGroup>
+        ))}
+      </SelectContent>
+    </Select>
+  )
+}
+
 export function ModelPage({ go }: { go: (id: string) => void }) {
   const { settings, active } = useAgentSettings()
   const all = visibleModels(settings)
   const level = parseApprovalLevel(useStored(APPROVAL_KEY))
   const value = active ? `${active.provider.id}::${active.modelId}` : ""
+  const sm = settings.skillModel
+  const skillValue = sm ? `${sm.providerId}::${sm.modelId}` : CHAT
   return (
     <Page
       title="Modelo y aprobaciones"
@@ -71,31 +125,26 @@ export function ModelPage({ go }: { go: (id: string) => void }) {
           </Row>
         ) : (
           <Row label="Modelo activo" desc="El del chat nuevo. Se cambia también desde el composer.">
-            <Select
+            <ModelSelect
+              label="Modelo activo"
               value={value}
-              onValueChange={(v) => {
-                const [providerId, modelId] = v.split("::")
-                saveAgentSettings({ ...settings, active: { providerId, modelId } })
-              }}
-            >
-              <SelectTrigger aria-label="Modelo activo">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {settings.providers.map((p) => (
-                  <SelectGroup key={p.id}>
-                    <SelectLabel>{p.name}</SelectLabel>
-                    {p.models
-                      .filter((m) => m.visible)
-                      .map((m) => (
-                        <SelectItem key={m.id} value={`${p.id}::${m.id}`}>
-                          {m.id}
-                        </SelectItem>
-                      ))}
-                  </SelectGroup>
-                ))}
-              </SelectContent>
-            </Select>
+              settings={settings}
+              onChange={(a) => saveAgentSettings({ ...settings, active: a })}
+            />
+          </Row>
+        )}
+        {all.length > 0 && (
+          <Row
+            label="Modelo de Habilidades"
+            desc="Para Mejora la redacción, Revisa, Explica y Modificar formato. Un modelo rápido alcanza."
+          >
+            <ModelSelect
+              label="Modelo de Habilidades"
+              value={skillValue}
+              settings={settings}
+              sameAsChat
+              onChange={(skillModel) => saveAgentSettings({ ...settings, skillModel })}
+            />
           </Row>
         )}
       </Group>
