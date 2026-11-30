@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { TextSelection } from "@tiptap/pm/state"
 import { undo } from "@tiptap/pm/history"
-import { MockLanguageModelV4 } from "ai/test"
+import { StreamedMock } from "@/agent/streamed-mock"
 import type { EditorView } from "@tiptap/pm/view"
 import { Editor } from "@/core/components/editor"
 import { runAiEdit } from "@/core/components/ai-edit"
@@ -21,12 +21,14 @@ import { AgentUiContext } from "@/agent/agent-ui"
 //   detección de zona propia — sin mousemove sintético).
 
 // Modelo mockeado: el Proveedor se siembra en localStorage; createModel devuelve el mock (sin red).
-const mock = vi.hoisted(() => ({ reply: "Dos corto", fail: false }))
+// `reply` = el markdown que devuelve el modelo.
+const mock = vi.hoisted(() => ({ reply: "Dos corto", fail: false, sent: "" }))
 vi.mock("@/core/agent/provider", async (orig) => ({
   ...(await orig<object>()),
   createModel: async () =>
-    new MockLanguageModelV4({
-      doGenerate: async () => {
+    new StreamedMock({
+      doGenerate: async (opts) => {
+        mock.sent = JSON.stringify(opts.prompt)
         if (mock.fail) throw new Error("Failed to fetch")
         return {
           content: [{ type: "text", text: mock.reply }],
@@ -287,9 +289,29 @@ describe("menú del ⋮⋮", () => {
       expect(screen.getByText("Pronto")).toBeInTheDocument()
     })
 
+    test("Explica: inserta una cita debajo y no toca el original", async () => {
+      mock.reply = "Es un número."
+      const { view } = await setup()
+      await run(view, "Dos", /Explica/)
+      fireEvent.click(await screen.findByRole("button", { name: /Insertar debajo/ }))
+      await waitFor(() => expect(view.state.doc.childCount).toBe(4))
+      expect(view.state.doc.child(1).textContent).toBe("Dos")
+      expect(view.state.doc.child(2).type.name).toBe("blockquote")
+      expect(view.state.doc.child(2).textContent).toBe("Es un número.")
+    })
+
+    test("Modificar formato: el markdown devuelto se vuelve bloques reales", async () => {
+      mock.reply = "# Dos\n\n- a\n- b"
+      const { view } = await setup()
+      await run(view, "Dos", /Modificar formato/)
+      await accept()
+      await waitFor(() => expect(view.state.doc.child(1).type.name).toBe("heading"))
+      expect(view.state.doc.child(2).type.name).toBe("bulletList")
+    })
+
     test("Aceptar reemplaza el texto en un paso; ⌘Z lo restaura", async () => {
       const { view, onChange } = await setup()
-      await run(view, "Dos", /Acorta/)
+      await run(view, "Dos", /Mejora la redacción/)
       await screen.findByText(/Trabajando/)
       // Propuesta abierta: el doc no cambió (nada que autosavear).
       expect(view.state.doc.child(1).textContent).toBe("Dos")
@@ -306,7 +328,7 @@ describe("menú del ⋮⋮", () => {
     test("Esc descarta y deja el documento idéntico", async () => {
       const { view } = await setup()
       const before = view.state.doc
-      await run(view, "Dos", /Acorta/)
+      await run(view, "Dos", /Mejora la redacción/)
       await screen.findByRole("button", { name: /Aceptar/ })
       fireEvent.keyDown(window, { key: "Escape" })
       await waitFor(() => expect(screen.queryByRole("button", { name: /Aceptar/ })).toBeNull())
@@ -323,16 +345,17 @@ describe("menú del ⋮⋮", () => {
     const types = (view: EditorView) =>
       view.state.doc.child(0).content.content.map((n) => `${n.type.name}:${n.textContent}`)
 
-    test("heading conserva su nivel", async () => {
-      mock.reply = "Nuevo título"
+    test("heading: viaja como markdown y conserva su nivel", async () => {
+      mock.reply = "## Nuevo título"
       const { view } = await setup({
         type: "doc",
         content: [
           { type: "heading", attrs: { level: 2 }, content: [{ type: "text", text: "Viejo" }] },
         ],
       } as TiptapDoc)
-      await run(view, "Viejo", /Acorta/)
+      await run(view, "Viejo", /Mejora la redacción/)
       await accept()
+      expect(mock.sent).toContain("## Viejo")
       await waitFor(() => expect(view.state.doc.child(0).textContent).toBe("Nuevo título"))
       expect(view.state.doc.child(0).attrs.level).toBe(2)
     })
@@ -343,7 +366,7 @@ describe("menú del ⋮⋮", () => {
         type: "doc",
         content: [{ type: "blockquote", content: [para("Cita")] }],
       } as TiptapDoc)
-      await run(view, "Cita", /Acorta/, "blockquote")
+      await run(view, "Cita", /Mejora la redacción/, "blockquote")
       await accept()
       await waitFor(() => expect(view.state.doc.child(0).textContent).toBe("Citado"))
       expect(view.state.doc.child(0).type.name).toBe("blockquote")
@@ -360,7 +383,7 @@ describe("menú del ⋮⋮", () => {
           },
         ],
       } as TiptapDoc)
-      await run(view, "y", /Acorta/, "li")
+      await run(view, "y", /Mejora la redacción/, "li")
       await accept()
       await waitFor(() =>
         expect(types(view)).toEqual(["listItem:x", "listItem:a", "listItem:b", "listItem:z"]),
@@ -370,16 +393,41 @@ describe("menú del ⋮⋮", () => {
       expect(types(view)).toEqual(["listItem:x", "listItem:y", "listItem:z"])
     })
 
-    test("ítem numerado + texto plano deja 1 ítem de la misma lista", async () => {
-      mock.reply = "Plano"
+    test("ítem numerado viaja con su marcador y vuelve a la misma lista", async () => {
+      mock.reply = "2. Plano"
       const { view } = await setup({
         type: "doc",
         content: [{ type: "orderedList", content: [item("listItem", "x"), item("listItem", "y")] }],
       } as TiptapDoc)
-      await run(view, "y", /Acorta/, "li")
+      await run(view, "y", /Mejora la redacción/, "li")
       await accept()
       await waitFor(() => expect(types(view)).toEqual(["listItem:x", "listItem:Plano"]))
       expect(view.state.doc.child(0).type.name).toBe("orderedList")
+      expect(mock.sent).toContain("y")
+    })
+
+    test("ítem + respuesta sin lista: sale de la lista (quita estructura)", async () => {
+      mock.reply = "## Título\n\nPlano"
+      const { view } = await setup({
+        type: "doc",
+        content: [
+          {
+            type: "bulletList",
+            content: [item("listItem", "x"), item("listItem", "y"), item("listItem", "z")],
+          },
+        ],
+      } as TiptapDoc)
+      await run(view, "y", /Modificar formato/, "li")
+      await accept()
+      await waitFor(() =>
+        expect(view.state.doc.content.content.map((n) => n.type.name).slice(0, 4)).toEqual([
+          "bulletList",
+          "heading",
+          "paragraph",
+          "bulletList",
+        ]),
+      )
+      expect(view.state.doc.child(2).textContent).toBe("Plano")
     })
 
     test("to-do sigue siendo to-do", async () => {
@@ -396,7 +444,7 @@ describe("menú del ⋮⋮", () => {
           },
         ],
       } as TiptapDoc)
-      await run(view, "y", /Acorta/, "li")
+      await run(view, "y", /Mejora la redacción/, "li")
       await accept()
       await waitFor(() => expect(types(view)).toEqual(["taskItem:x", "taskItem:a", "taskItem:b"]))
       expect(view.state.doc.child(0).type.name).toBe("taskList")
@@ -438,40 +486,54 @@ describe("menú del ⋮⋮", () => {
       }) as TiptapDoc
     const texts = (view: EditorView) => view.state.doc.content.content.map((n) => n.textContent)
 
-    test("N bloques contiguos: label, un diff por bloque y un solo ⌘Z", async () => {
-      mock.reply = "Uno X\n=====\nDos X"
+    test("N bloques contiguos → una lista: fusiona estructura; preview renderizado; un solo ⌘Z", async () => {
+      mock.reply = "- Uno\n- Dos"
       const { view } = await setup(five())
       await selectBlocks(view, ["Uno", "Dos"])
       await openSel()
       expect(screen.getByText("2 bloques")).toBeInTheDocument()
       fireEvent.click(await screen.findByRole("menuitem", { name: /Habilidades/ }))
-      fireEvent.click(await screen.findByRole("menuitem", { name: /Acorta/ }))
+      fireEvent.click(await screen.findByRole("menuitem", { name: /Modificar formato/ }))
+      // Preview: el resultado ya renderizado debajo, el original tachado y el doc intacto.
+      await waitFor(() => expect(view.dom.querySelectorAll("ul.ai-edit-new").length).toBe(2))
+      expect(view.dom.querySelectorAll(".ai-edit-old").length).toBe(2)
+      expect(texts(view)).toEqual(["Uno", "Dos", "Tres", "Cuatro"])
+      expect(mock.sent).toContain("Uno\\n\\nDos")
       await accept()
-      await waitFor(() => expect(texts(view)).toEqual(["Uno X", "Dos X", "Tres", "Cuatro"]))
+      await waitFor(() => expect(view.state.doc.child(0).type.name).toBe("bulletList"))
+      expect(texts(view)).toEqual(["UnoDos", "Tres", "Cuatro"])
       undo(view.state, view.dispatch)
       expect(texts(view)).toEqual(["Uno", "Dos", "Tres", "Cuatro"])
     })
 
-    test("N bloques NO contiguos: cada bloque muestra su diff en su lugar", async () => {
-      mock.reply = "Uno X\n=====\nCuatro X"
+    test("diff intercalado: solo el bloque cambiado se tacha y su reemplazo va justo debajo", async () => {
+      mock.reply = "Uno\n\nDos!\n\nTres"
+      const { view } = await setup(five())
+      await selectBlocks(view, ["Uno", "Tres"])
+      await openSel()
+      fireEvent.click(await screen.findByRole("menuitem", { name: /Habilidades/ }))
+      fireEvent.click(await screen.findByRole("menuitem", { name: /Revisa/ }))
+      await waitFor(() => expect(view.dom.querySelector(".ai-edit-new")).not.toBeNull())
+      const old = [...view.dom.querySelectorAll(".ai-edit-old")]
+      expect(old.map((e) => e.textContent)).toEqual(["Dos"])
+      expect(old[0].nextElementSibling).toHaveClass("ai-edit-new")
+      expect(old[0].nextElementSibling?.textContent).toBe("Dos!")
+    })
+
+    test("N bloques NO contiguos: se reemplaza del primero al último, lo del medio viaja", async () => {
+      mock.reply = "Uno X\n\nCuatro X"
       const { view } = await setup(five())
       await selectBlocks(view, ["Cuatro", "Uno"]) // fuera de orden a propósito
       await openSel()
       fireEvent.click(await screen.findByRole("menuitem", { name: /Habilidades/ }))
-      fireEvent.click(await screen.findByRole("menuitem", { name: /Acorta/ }))
-      await waitFor(() => expect(view.dom.querySelectorAll(".ai-edit-ins").length).toBe(2))
-      const ps = [...view.dom.querySelectorAll("p")]
-      expect(ps[0].querySelector(".ai-edit-ins")).not.toBeNull()
-      expect(ps[1].querySelector(".ai-edit-ins")).toBeNull()
-      expect(ps[3].querySelector(".ai-edit-ins")).not.toBeNull()
-      expect(texts(view)).toEqual(["Uno", "Dos", "Tres", "Cuatro"]) // nada escrito aún
+      fireEvent.click(await screen.findByRole("menuitem", { name: /Mejora la redacción/ }))
       await accept()
-      await waitFor(() => expect(texts(view)).toEqual(["Uno X", "Dos", "Tres", "Cuatro X"]))
-      undo(view.state, view.dispatch)
-      expect(texts(view)).toEqual(["Uno", "Dos", "Tres", "Cuatro"])
+      await waitFor(() => expect(texts(view)).toEqual(["Uno X", "Cuatro X"]))
+      expect(mock.sent).toContain("Tres")
     })
 
-    test("selección mixta con un bloque no editable: Habilidades deshabilitado", async () => {
+    test("selección mixta: el bloque de código también viaja como markdown y su cerco se respeta", async () => {
+      mock.reply = "Uno X\n\n```\ny\n```"
       const { view } = await setup({
         type: "doc",
         content: [para("Uno"), { type: "codeBlock", content: [{ type: "text", text: "x" }] }],
@@ -485,24 +547,13 @@ describe("menú del ⋮⋮", () => {
         expect(view.dom.querySelectorAll(".ProseMirror-selectednoderange").length).toBe(2),
       )
       await openSel()
-      expect(screen.getByText("2 bloques")).toBeInTheDocument()
-      expect(await screen.findByRole("menuitem", { name: /Habilidades/ })).toHaveAttribute(
-        "aria-disabled",
-        "true",
-      )
-    })
-
-    test("cantidad de resultados incorrecta: error y el documento no cambia", async () => {
-      mock.reply = "Solo uno"
-      const { view } = await setup(five())
-      const before = view.state.doc
-      await selectBlocks(view, ["Uno", "Dos"])
-      await openSel()
       fireEvent.click(await screen.findByRole("menuitem", { name: /Habilidades/ }))
-      fireEvent.click(await screen.findByRole("menuitem", { name: /Acorta/ }))
-      await screen.findByText(/1 bloques en vez de 2/)
-      expect(screen.queryByRole("button", { name: /Aceptar/ })).toBeNull()
-      expect(view.state.doc.eq(before)).toBe(true)
+      fireEvent.click(await screen.findByRole("menuitem", { name: /Mejora la redacción/ }))
+      await accept()
+      await waitFor(() => expect(view.state.doc.child(0).textContent).toBe("Uno X"))
+      expect(mock.sent).toContain("```")
+      expect(view.state.doc.child(1).type.name).toBe("codeBlock")
+      expect(view.state.doc.child(1).textContent).toBe("y")
     })
 
     test.each([
@@ -521,7 +572,7 @@ describe("menú del ⋮⋮", () => {
       mock.fail = true
       const { view } = await setup()
       const before = view.state.doc
-      await run(view, "Dos", /Acorta/)
+      await run(view, "Dos", /Mejora la redacción/)
       await screen.findByText(/Failed to fetch/)
       expect(view.state.doc.eq(before)).toBe(true)
 
@@ -535,7 +586,7 @@ describe("menú del ⋮⋮", () => {
       mock.reply = "  "
       const { view } = await setup()
       const before = view.state.doc
-      await run(view, "Dos", /Acorta/)
+      await run(view, "Dos", /Mejora la redacción/)
       await screen.findByText(/respuesta vacía/)
       expect(screen.queryByRole("button", { name: /Aceptar/ })).toBeNull()
       expect(view.state.doc.eq(before)).toBe(true)
@@ -544,7 +595,7 @@ describe("menú del ⋮⋮", () => {
     test("el cerco de código de la respuesta se limpia", async () => {
       mock.reply = "```\nDos corto\n```"
       const { view } = await setup()
-      await run(view, "Dos", /Acorta/)
+      await run(view, "Dos", /Mejora la redacción/)
       fireEvent.click(await screen.findByRole("button", { name: /Aceptar/ }))
       await waitFor(() => expect(view.state.doc.child(1).textContent).toBe("Dos corto"))
     })
@@ -552,7 +603,7 @@ describe("menú del ⋮⋮", () => {
     test("un cerco sin contenido cuenta como respuesta vacía", async () => {
       mock.reply = "```\n```"
       const { view } = await setup()
-      await run(view, "Dos", /Acorta/)
+      await run(view, "Dos", /Mejora la redacción/)
       await screen.findByText(/respuesta vacía/)
     })
 
@@ -563,14 +614,14 @@ describe("menú del ⋮⋮", () => {
       await openMenu(view, "Dos")
       fireEvent.click(await screen.findByRole("menuitem", { name: /Habilidades/ }))
       // El menú ya avisa qué falta, sin esperar a correr una Habilidad.
-      expect(screen.queryByRole("menuitem", { name: /Acorta/ })).toBeNull()
+      expect(screen.queryByRole("menuitem", { name: /Mejora la redacción/ })).toBeNull()
       fireEvent.click(await screen.findByRole("menuitem", { name: /Configurá un Proveedor/ }))
       expect(openSettings).toHaveBeenCalled()
     })
 
     test("aceptar valida contra el doc vivo: texto cambiado = error y no aplica", async () => {
       const { view } = await setup()
-      await run(view, "Dos", /Acorta/)
+      await run(view, "Dos", /Mejora la redacción/)
       await screen.findByRole("button", { name: /Aceptar/ })
       // Cambia el texto del target sin cerrar la barra (meta del plugin con su mismo estado).
       const ai = (view.state as unknown as Record<string, unknown>)["aiEdit$"]
@@ -584,7 +635,7 @@ describe("menú del ⋮⋮", () => {
       localStorage.clear()
       const { view } = await setup()
       const editor = (view.dom as HTMLElement & { editor: Parameters<typeof runAiEdit>[0] }).editor
-      runAiEdit(editor, [view.state.doc.child(0).nodeSize], 2)
+      runAiEdit(editor, [view.state.doc.child(0).nodeSize], 0)
       await screen.findByText(/Configurá un Proveedor/)
       const out = document.body.appendChild(document.createElement("input"))
       out.focus()
@@ -593,7 +644,7 @@ describe("menú del ⋮⋮", () => {
       out.remove()
     })
 
-    test("contenedor e hijo seleccionados: se reescribe solo el externo", async () => {
+    test("contenedor e hijo seleccionados: va el externo entero y puede perder la cita", async () => {
       mock.reply = "X"
       const { view } = await setup({
         type: "doc",
@@ -602,14 +653,16 @@ describe("menú del ⋮⋮", () => {
       const editor = (view.dom as HTMLElement & { editor: Parameters<typeof runAiEdit>[0] }).editor
       view.dispatch(view.state.tr.setMeta("flush", true))
       await settle()
-      runAiEdit(editor, [0, 4], 2)
+      runAiEdit(editor, [0, 4], 0)
       fireEvent.click(await screen.findByRole("button", { name: /Aceptar/ }))
-      await waitFor(() => expect(view.state.doc.child(0).textContent).toBe("XB"))
+      await waitFor(() => expect(view.state.doc.child(0).textContent).toBe("X"))
+      expect(view.state.doc.child(0).type.name).toBe("paragraph")
+      expect(mock.sent).toContain("> A")
     })
 
     test("editar el documento con la propuesta abierta cierra la barra", async () => {
       const { view } = await setup()
-      await run(view, "Dos", /Acorta/)
+      await run(view, "Dos", /Mejora la redacción/)
       await screen.findByRole("button", { name: /Aceptar/ })
       view.dispatch(view.state.tr.insertText("x", 1))
       await waitFor(() => expect(screen.queryByRole("button", { name: /Aceptar/ })).toBeNull())

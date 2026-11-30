@@ -385,9 +385,14 @@
     content: "";
     position: absolute;
     inset: 0 -8px;
-    border-radius: var(--radius-md);
+    border-radius: var(--radius-sm);
     background: var(--muted);
     z-index: -1;
+  }
+  /* Ítem de lista: el marcador vive en el pl-5 del ul, fuera del box del li — el halo
+     se extiende hasta cubrirlo (20px del pl-5 + los 8px de aire). */
+  .tiptap-host .ProseMirror li.ProseMirror-selectednoderange::before {
+    left: -28px;
   }
   /* Hatch = "lo que falta" (tile de hábito vacío). Grosor 2px dark / 1.5px light. */
   .hatch {
@@ -736,6 +741,28 @@
 .tiptap-host .ProseMirror .tableWrapper {
   @apply block max-w-full overflow-x-auto pt-1 pb-10;
 }
+/* Selección de bloque sobre la tabla: el overflow-x-auto recorta el ::before del halo, así
+   que el halo es el background del propio wrapper. margin/padding inline opuestos = 8px
+   laterales sin tocar el ancho del contenido; el hueco de "+ Nueva fila" pasa a margin para
+   no pintarlo (8px padding + 36px margin colapsado = los mismos 44px, sin salto). Fuera de
+   @layer a propósito: tiene que ganarle al pb-10 de arriba. */
+.tiptap-host .ProseMirror .tableWrapper.ProseMirror-selectednoderange {
+  margin-inline: -8px;
+  padding-inline: 8px;
+  padding-bottom: 0.5rem;
+  margin-bottom: 2.25rem;
+  border-radius: var(--radius-sm);
+  background: var(--muted);
+}
+/* th es bg-muted = mismo gris que el halo: un paso hacia foreground para que el header se
+   siga leyendo como header (light oscurece, dark aclara). */
+.tiptap-host .ProseMirror .tableWrapper.ProseMirror-selectednoderange th {
+  background: color-mix(in oklab, var(--foreground) 6%, var(--muted));
+}
+/* --border casi = --muted en dark (#232326 vs #27272a): sobre el halo la grilla desaparece. */
+.tiptap-host .ProseMirror .tableWrapper.ProseMirror-selectednoderange :is(td, th) {
+  border-color: color-mix(in oklab, var(--foreground) 14%, var(--muted));
+}
 .tiptap-host .ProseMirror .tableWrapper table {
   @apply w-full border-collapse text-sm;
 }
@@ -788,22 +815,24 @@
   view-transition-name: none !important;
 }
 
-/* Habilidades inline (Acción AI): bloque teñido mientras trabaja y diff en línea de la propuesta. */
-.ProseMirror .ai-edit-block {
-  background: color-mix(in oklab, var(--foreground) 9%, transparent);
-  border-radius: var(--radius-sm);
-  box-shadow: 0 0 0 8px color-mix(in oklab, var(--foreground) 9%, transparent);
-}
+/* Habilidades inline (Acción AI): rango teñido mientras trabaja; el preview es un diff
+   intercalado — cada bloque viejo tachado en rojo y su reemplazo debajo en verde. Mientras carga,
+   los bloques usan el halo de Selección de bloque (.ProseMirror-selectednoderange). */
 .ProseMirror .ai-edit-sel {
   background: color-mix(in oklab, var(--foreground) 9%, transparent);
   border-radius: var(--radius-sm);
 }
-.ProseMirror .ai-edit-del {
+.ProseMirror .ai-edit-old {
+  background: color-mix(in oklab, var(--destructive) 12%, transparent);
   color: var(--muted-foreground);
   text-decoration: line-through;
-  margin-right: 0.15em;
+  border-radius: var(--radius-sm);
+}
+.ProseMirror .ai-edit-new,
+.ProseMirror .ai-edit-ins {
+  background: color-mix(in oklab, var(--signal) 14%, transparent);
+  border-radius: var(--radius-sm);
 }
 .ProseMirror .ai-edit-ins {
-  color: var(--signal);
-  margin-right: 0.3em;
+  margin-left: 0.25em;
 }

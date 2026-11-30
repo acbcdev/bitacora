@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { TextSelection } from "@tiptap/pm/state"
 import { undo } from "@tiptap/pm/history"
-import { MockLanguageModelV4 } from "ai/test"
+import { StreamedMock } from "@/agent/streamed-mock"
 import type { EditorView } from "@tiptap/pm/view"
 import { Editor } from "@/core/components/editor"
 import type { TiptapDoc } from "@/core/types/database"
@@ -10,7 +10,7 @@ import type { TiptapDoc } from "@/core/types/database"
 vi.mock("@/core/agent/provider", async (orig) => ({
   ...(await orig<object>()),
   createModel: async () =>
-    new MockLanguageModelV4({
+    new StreamedMock({
       doGenerate: async () => ({
         content: [{ type: "text", text: "mundo corto" }],
         finishReason: { unified: "stop", raw: "stop" },
@@ -74,13 +74,13 @@ const press = (el: Element) => {
 test("seleccionar → Habilidad → Aceptar reescribe solo el rango; ⌘Z lo restaura", async () => {
   const view = await setup(6, 11) // "mundo"
   press(await screen.findByRole("button", { name: "Habilidades" }))
-  press(await screen.findByRole("button", { name: "Acorta" }))
+  press(await screen.findByRole("button", { name: "Mejora la redacción" }))
 
   // Burbuja y popover se cierran; resalte en línea del rango, no bloque teñido.
   await screen.findByText(/Trabajando/)
   await waitFor(() => expect(screen.queryByTestId("bubble-menu")).toBeNull())
   expect(view.dom.querySelector(".ai-edit-sel")).not.toBeNull()
-  expect(view.dom.querySelector(".ai-edit-block")).toBeNull()
+  expect(view.dom.querySelector(".ProseMirror-selectednoderange")).toBeNull()
 
   fireEvent.click(await screen.findByRole("button", { name: /Aceptar/ }))
   await waitFor(() => expect(view.state.doc.child(0).textContent).toBe("hola mundo corto cruel"))
@@ -94,4 +94,18 @@ test("seleccionar → Habilidad → Aceptar reescribe solo el rango; ⌘Z lo res
 test("selección que cruza bloques: Habilidades deshabilitado", async () => {
   await setup(3, 21)
   expect(await screen.findByRole("button", { name: "Habilidades" })).toBeDisabled()
+})
+
+test("reasoning en vivo: frases completas, sin markdown, una cada 1.2 s", async () => {
+  vi.useFakeTimers()
+  const { live } = await import("@/core/components/ai-edit")
+  const l = live()
+  l.push("**Analizar** el texto. Despu")
+  expect(l.shown).toBe("Analizar el texto.") // la frase a medias no se muestra
+  l.push("és reviso. Listo")
+  expect(l.shown).toBe("Analizar el texto.") // throttle: aún no pasó 1.2 s
+  vi.advanceTimersByTime(1200)
+  l.push(".")
+  expect(l.shown).toBe("Después reviso.")
+  vi.useRealTimers()
 })

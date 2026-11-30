@@ -831,7 +831,8 @@ function blockMenu(
   const multi = sel.length > 1
   // El set del multi-select puede estar en cualquier orden; el diff y el tr van en orden de doc.
   const blocks = multi ? sel.toSorted((a, b) => a.pos - b.pos) : [t]
-  const editable = blocks.every((b) => AI_EDITABLE.has(b.node.type.name))
+  // Habilidades se habilitan si hay algún bloque de texto; todo el rango viaja como markdown.
+  const editable = blocks.filter((b) => AI_EDITABLE.has(b.node.type.name))
   const hasProvider = !!resolveActive(parseAgentSettings(localStorage.getItem(PROVIDER_KEY)))
   const label = multi ? `${sel.length} bloques` : blockLabel(editor.state.doc, t)
   return (
@@ -884,10 +885,12 @@ function blockMenu(
       </DropdownMenuItem>
       <DropdownMenuSeparator />
       <DropdownMenuSub>
-        <DropdownMenuSubTrigger disabled={!editable}>
+        <DropdownMenuSubTrigger disabled={!editable.length}>
           <WandSparklesIcon className={itemIcon} /> Habilidades
-          {!editable && (
-            <span className="ml-auto mr-2 text-xs text-muted-foreground">Solo texto</span>
+          {!editable.length && (
+            <span className="ml-auto mr-2 whitespace-nowrap text-xs text-muted-foreground">
+              Solo texto
+            </span>
           )}
         </DropdownMenuSubTrigger>
         <DropdownMenuSubContent className="min-w-48">
@@ -913,7 +916,7 @@ function blockMenu(
             ))}
         </DropdownMenuSubContent>
       </DropdownMenuSub>
-      <DropdownMenuItem disabled>
+      <DropdownMenuItem disabled className="whitespace-nowrap">
         <SparklesIcon className={itemIcon} /> Preguntar a la IA
         <DropdownMenuShortcut>Pronto</DropdownMenuShortcut>
       </DropdownMenuItem>

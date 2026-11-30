@@ -1,26 +1,46 @@
-import { CircleCheckIcon, LanguagesIcon, ScissorsIcon, WandSparklesIcon } from "lucide-react"
-import { createModel, parseAgentSettings, PROVIDER_KEY, resolveActive } from "@/core/agent/provider"
+import { CircleCheckIcon, CircleHelpIcon, ListTreeIcon, WandSparklesIcon } from "lucide-react"
+import {
+  createModel,
+  parseAgentSettings,
+  PROVIDER_KEY,
+  resolveSkillModel,
+} from "@/core/agent/provider"
 
 // Habilidades inline (Acción AI): un preset = un prompt de sistema fijo, una sola llamada sin tools
 // ni chat. Comparten el Proveedor y el modelo activos con el Agente (ADR 0027).
-const RULE =
-  "Devolvé SOLO el texto reescrito: sin explicaciones, sin comillas, sin cercos de código. Mismo idioma que el original, salvo que la tarea sea traducir."
+// Un solo disparo: no hay chat para responder una pregunta, así que el modelo decide solo.
+const ONE_SHOT = "Es un solo disparo: ante una duda, elegí la lectura más razonable y seguí."
+// Entra la selección como markdown y sale markdown que la reemplaza entera, como edita el chat:
+// el modelo puede unir, separar, mover o quitar estructura.
+// Texto que termina en ":" o a medias se completaba con datos falsos → "queda incompleto".
+const RULE = `Recibís un fragmento de una nota en markdown. Tu respuesta es SOLO el markdown que lo reemplaza entero (sin \`\`\` alrededor ni comentarios), en su mismo idioma. Trabajá solo con lo que dice el original: si parece incompleto, queda incompleto. ${ONE_SHOT}`
+const EXPLAIN_RULE = `Recibís un fragmento de una nota en markdown. Tu respuesta es la explicación misma, en el idioma del original, empezando directo por el contenido. ${ONE_SHOT}`
+// mode: replace = el markdown devuelto reemplaza la selección · explain = cita debajo, sin tocar
+// el original.
 export const EDIT_SKILLS = [
   {
     label: "Mejora la redacción",
     Icon: WandSparklesIcon,
-    task: "Mejorá la redacción del texto: más claro y fluido, sin cambiar el sentido.",
+    mode: "replace",
+    task: "Mejorá la redacción: más claro y fluido, con el mismo sentido y la voz del autor. Podés reorganizar la estructura (unir, separar o mover bloques) si eso lo aclara.",
   },
   {
     label: "Revisa",
     Icon: CircleCheckIcon,
-    task: "Corregí ortografía y gramática del texto sin cambiar nada más.",
+    mode: "replace",
+    task: "Corregí ortografía, gramática y puntuación. Todo lo demás queda idéntico: palabras, orden, estilo y estructura markdown.",
   },
-  { label: "Acorta", Icon: ScissorsIcon, task: "Acortá el texto conservando la idea." },
   {
-    label: "Traduce al inglés",
-    Icon: LanguagesIcon,
-    task: "Traducí el texto al inglés.",
+    label: "Explica",
+    Icon: CircleHelpIcon,
+    mode: "explain",
+    task: "Explicá el texto de forma breve y clara, en un párrafo corto.",
+  },
+  {
+    label: "Modificar formato",
+    Icon: ListTreeIcon,
+    mode: "replace",
+    task: "Reestructurá el formato markdown: títulos (#), listas, citas, negrita y tablas donde el contenido lo pida; uní, separá, reordená o quitá estructura si mejora. Las palabras quedan idénticas.",
   },
 ] as const
 
@@ -30,80 +50,67 @@ export class NoProviderError extends Error {
   }
 }
 
-// Algunos modelos locales envuelven la respuesta en ``` aunque se les pida que no.
-const unfence = (t: string) =>
-  t
-    .trim()
-    .replace(/^```[^\n]*\n?/, "")
-    .replace(/\n?```$/, "")
-    .trim()
+// Algunos modelos locales envuelven la respuesta en ``` aunque se les pida que no. Solo cuenta
+// como envoltorio si abre Y cierra la respuesta entera y la entrada no era ya un bloque de código.
+const unfence = (t: string, input: string) => {
+  const r = t.trim()
+  return r.startsWith("```") && r.endsWith("```") && !input.trimStart().startsWith("```")
+    ? r
+        .replace(/^```[^\n]*\n?/, "")
+        .replace(/\n?```$/, "")
+        .trim()
+    : r
+}
 
-// ponytail: N bloques = un texto con separador y se valida la cantidad al volver; si el modelo
-// mete el separador dentro de un bloque, falla con error (no hay reparación).
-const SEP = "\n=====\n"
 const TIMEOUT_MS = 30_000
 
-// Devuelve un resultado por texto de entrada.
-// ponytail: sin streaming, una generación completa. Sumarlo si la espera molesta.
-export async function runEditSkill(skill: number, texts: string[], abortSignal: AbortSignal) {
-  const active = resolveActive(parseAgentSettings(localStorage.getItem(PROVIDER_KEY)))
+// ponytail: el stream alimenta el timeout de inactividad y el reasoning en vivo; el resultado
+// se sigue mostrando completo al final.
+export async function runEditSkill(
+  skill: number,
+  markdown: string,
+  abortSignal: AbortSignal,
+  onReasoning?: (delta: string) => void,
+) {
+  const active = resolveSkillModel(parseAgentSettings(localStorage.getItem(PROVIDER_KEY)))
   if (!active) throw new NoProviderError()
   const model = await createModel(active.provider, active.modelId)
   // El SDK baja recién acá, no con el bundle principal.
-  const { generateText } = await import("ai")
-  const n = texts.length
-  const multi =
-    n > 1
-      ? `\nHay ${n} bloques separados por una línea "=====". Devolvé los ${n} reescritos, en el mismo orden y separados por esa misma línea.`
-      : ""
-  // Sin streaming, un modelo colgado dejaría "Trabajando…" para siempre: tope de tiempo.
-  const timeout = AbortSignal.timeout(TIMEOUT_MS)
-  const { text: out } = await generateText({
+  const { streamText } = await import("ai")
+  // Tope de INACTIVIDAD, no total: un modelo de razonamiento puede pensar más de 30 s seguidos
+  // emitiendo reasoning (el chat lo muestra); solo se corta si pasan 30 s sin ningún chunk.
+  const idle = new AbortController()
+  let timer = setTimeout(() => idle.abort(), TIMEOUT_MS)
+  const result = streamText({
     model,
-    instructions: `${EDIT_SKILLS[skill].task}\n${RULE}${multi}`,
-    prompt: texts.join(SEP),
-    abortSignal: AbortSignal.any([abortSignal, timeout]),
-  }).catch((e: unknown) => {
-    if (timeout.aborted && !abortSignal.aborted)
+    instructions: `${EDIT_SKILLS[skill].task}\n${EDIT_SKILLS[skill].mode === "explain" ? EXPLAIN_RULE : RULE}`,
+    prompt: markdown,
+    // Poco razonamiento: alcanza para no inventar sin los ~8 s del default.
+    reasoning: "low",
+    abortSignal: AbortSignal.any([abortSignal, idle.signal]),
+  })
+  let out = ""
+  try {
+    // streamText no lanza: error y abort llegan como partes del stream.
+    for await (const part of result.fullStream) {
+      clearTimeout(timer)
+      timer = setTimeout(() => idle.abort(), TIMEOUT_MS)
+      if (part.type === "text-delta") out += part.text
+      else if (part.type === "reasoning-delta") onReasoning?.(part.text)
+      else if (part.type === "error") throw part.error
+      else if (part.type === "abort") throw new DOMException("Aborted", "AbortError")
+    }
+  } catch (e) {
+    if (idle.signal.aborted && !abortSignal.aborted)
       throw new Error(
         `El modelo no respondió en ${TIMEOUT_MS / 1000} s. Probá con otro modelo en Ajustes.`,
+        { cause: e },
       )
     throw e
-  })
-  const clean = unfence(out)
-  if (!clean) throw new Error("La IA devolvió una respuesta vacía")
-  if (n === 1) return [clean]
-  const parts = clean.split(/\n\s*={5}\s*\n/).map((x) => x.trim())
-  if (parts.length !== n || parts.some((x) => !x))
-    throw new Error(`La IA devolvió ${parts.length} bloques en vez de ${n}`)
-  return parts
-}
-
-// Diff por palabras (LCS). ponytail: O(n·m) alcanza para un bloque; ignora marcas inline.
-export type Op = { t: "eq" | "del" | "ins"; s: string }
-export function diffWords(a: string, b: string): Op[] {
-  const x = a.split(/(\s+)/).filter(Boolean)
-  const y = b.split(/(\s+)/).filter(Boolean)
-  const L = Array.from({ length: x.length + 1 }, () => Array<number>(y.length + 1).fill(0))
-  for (let i = x.length - 1; i >= 0; i--)
-    for (let j = y.length - 1; j >= 0; j--)
-      L[i][j] = x[i] === y[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1])
-  const ops: Op[] = []
-  let i = 0
-  let j = 0
-  while (i < x.length || j < y.length) {
-    if (i < x.length && j < y.length && x[i] === y[j]) {
-      ops.push({ t: "eq", s: x[i++] })
-      j++
-    } else if (j < y.length && (i === x.length || L[i][j + 1] >= L[i + 1][j]))
-      ops.push({ t: "ins", s: y[j++] })
-    else ops.push({ t: "del", s: x[i++] })
+  } finally {
+    clearTimeout(timer)
   }
-  // Rachas del mismo tipo = un solo tramo ("el cerebro olvida" es UN tachado, no tres).
-  return ops.reduce<Op[]>((acc, op) => {
-    const last = acc[acc.length - 1]
-    if (last?.t === op.t) last.s += op.s
-    else acc.push({ ...op })
-    return acc
-  }, [])
+  const clean = unfence(out, markdown)
+  if (!clean) throw new Error("La IA devolvió una respuesta vacía")
+  return clean
 }
