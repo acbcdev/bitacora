@@ -41,6 +41,7 @@ const unfence = (t: string) =>
 // ponytail: N bloques = un texto con separador y se valida la cantidad al volver; si el modelo
 // mete el separador dentro de un bloque, falla con error (no hay reparación).
 const SEP = "\n=====\n"
+const TIMEOUT_MS = 30_000
 
 // Devuelve un resultado por texto de entrada.
 // ponytail: sin streaming, una generación completa. Sumarlo si la espera molesta.
@@ -55,11 +56,19 @@ export async function runEditSkill(skill: number, texts: string[], abortSignal: 
     n > 1
       ? `\nHay ${n} bloques separados por una línea "=====". Devolvé los ${n} reescritos, en el mismo orden y separados por esa misma línea.`
       : ""
+  // Sin streaming, un modelo colgado dejaría "Trabajando…" para siempre: tope de tiempo.
+  const timeout = AbortSignal.timeout(TIMEOUT_MS)
   const { text: out } = await generateText({
     model,
     instructions: `${EDIT_SKILLS[skill].task}\n${RULE}${multi}`,
     prompt: texts.join(SEP),
-    abortSignal,
+    abortSignal: AbortSignal.any([abortSignal, timeout]),
+  }).catch((e: unknown) => {
+    if (timeout.aborted && !abortSignal.aborted)
+      throw new Error(
+        `El modelo no respondió en ${TIMEOUT_MS / 1000} s. Probá con otro modelo en Ajustes.`,
+      )
+    throw e
   })
   const clean = unfence(out)
   if (!clean) throw new Error("La IA devolvió una respuesta vacía")

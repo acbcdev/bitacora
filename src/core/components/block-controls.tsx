@@ -23,6 +23,7 @@ import {
   PlusIcon,
   QuoteIcon,
   SigmaIcon,
+  SettingsIcon,
   SparklesIcon,
   WandSparklesIcon,
   Trash2Icon,
@@ -45,6 +46,8 @@ import { toast } from "sonner"
 import { docToMarkdown, NODE } from "@/core/lib/tiptap-markdown"
 import { EDIT_SKILLS } from "@/core/agent/edit-skill"
 import { useAiEdit } from "@/core/components/ai-edit"
+import { useAgentUi } from "@/agent/agent-ui"
+import { parseAgentSettings, PROVIDER_KEY, resolveActive } from "@/core/agent/provider"
 import { editEmptyMath } from "@/core/components/ecuacion"
 
 // Bloques: + ⋮⋮ en el margen izquierdo del bloque hovered (spec historia 6, issue 05).
@@ -343,6 +346,7 @@ export function BlockControls({
   const [line, setLine] = useState<DropLine | null>(null)
   const [menuOpen, setMenuOpen] = useState(false)
   const runAi = useAiEdit(editor)
+  const { openSettings } = useAgentUi()
   const menuOpenRef = useRef(false)
   useEffect(() => {
     menuOpenRef.current = menuOpen
@@ -726,7 +730,9 @@ export function BlockControls({
                 if (!editor.isDestroyed) editor.view.focus()
               }}
             >
-              {target.current ? blockMenu(target.current, editor, runAi, selRef.current) : null}
+              {target.current
+                ? blockMenu(target.current, editor, runAi, openSettings, selRef.current)
+                : null}
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
@@ -816,6 +822,7 @@ function blockMenu(
   t: BlockTarget,
   editor: Editor,
   runAi: (positions: number[], skill: number) => void,
+  openSettings: () => void,
   sel: BlockTarget[] = [],
 ): ReactNode {
   const staleAny = (bs: BlockTarget[]) =>
@@ -824,6 +831,8 @@ function blockMenu(
   const multi = sel.length > 1
   // El set del multi-select puede estar en cualquier orden; el diff y el tr van en orden de doc.
   const blocks = multi ? sel.toSorted((a, b) => a.pos - b.pos) : [t]
+  const editable = blocks.every((b) => AI_EDITABLE.has(b.node.type.name))
+  const hasProvider = !!resolveActive(parseAgentSettings(localStorage.getItem(PROVIDER_KEY)))
   const label = multi ? `${sel.length} bloques` : blockLabel(editor.state.doc, t)
   return (
     <>
@@ -875,28 +884,38 @@ function blockMenu(
       </DropdownMenuItem>
       <DropdownMenuSeparator />
       <DropdownMenuSub>
-        <DropdownMenuSubTrigger disabled={!blocks.every((b) => AI_EDITABLE.has(b.node.type.name))}>
+        <DropdownMenuSubTrigger disabled={!editable}>
           <WandSparklesIcon className={itemIcon} /> Habilidades
+          {!editable && (
+            <span className="ml-auto mr-2 text-xs text-muted-foreground">Solo texto</span>
+          )}
         </DropdownMenuSubTrigger>
         <DropdownMenuSubContent className="min-w-48">
-          {EDIT_SKILLS.map(({ label: skill, Icon }, i) => (
-            <DropdownMenuItem
-              key={skill}
-              onSelect={() => {
-                if (staleAny(blocks)) return
-                runAi(
-                  blocks.map((b) => b.pos),
-                  i,
-                )
-              }}
-            >
-              <Icon className={itemIcon} /> {skill}
+          {!hasProvider && (
+            <DropdownMenuItem onSelect={openSettings}>
+              <SettingsIcon className={itemIcon} /> Configurá un Proveedor
             </DropdownMenuItem>
-          ))}
+          )}
+          {hasProvider &&
+            EDIT_SKILLS.map(({ label: skill, Icon }, i) => (
+              <DropdownMenuItem
+                key={skill}
+                onSelect={() => {
+                  if (staleAny(blocks)) return
+                  runAi(
+                    blocks.map((b) => b.pos),
+                    i,
+                  )
+                }}
+              >
+                <Icon className={itemIcon} /> {skill}
+              </DropdownMenuItem>
+            ))}
         </DropdownMenuSubContent>
       </DropdownMenuSub>
       <DropdownMenuItem disabled>
         <SparklesIcon className={itemIcon} /> Preguntar a la IA
+        <DropdownMenuShortcut>Pronto</DropdownMenuShortcut>
       </DropdownMenuItem>
     </>
   )

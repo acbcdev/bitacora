@@ -279,12 +279,12 @@ describe("menú del ⋮⋮", () => {
       fireEvent.click(await screen.findByRole("menuitem", { name: skill }))
     }
 
-    test("habilitado en párrafo; el placeholder 'Pronto' ya no existe", async () => {
+    test("habilitado en párrafo; 'Preguntar a la IA' avisa que viene pronto", async () => {
       const { view } = await setup()
       await openMenu(view, "Dos")
       const skills = await screen.findByRole("menuitem", { name: /Habilidades/ })
       expect(skills).not.toHaveAttribute("aria-disabled", "true")
-      expect(screen.queryByText("Pronto")).toBeNull()
+      expect(screen.getByText("Pronto")).toBeInTheDocument()
     })
 
     test("Aceptar reemplaza el texto en un paso; ⌘Z lo restaura", async () => {
@@ -560,9 +560,11 @@ describe("menú del ⋮⋮", () => {
       localStorage.clear()
       const openSettings = vi.fn()
       const { view } = await setup(undefined, openSettings)
-      await run(view, "Dos", /Acorta/)
-      await screen.findByText(/Configurá un Proveedor/)
-      fireEvent.click(screen.getByRole("button", { name: /Abrir Ajustes/ }))
+      await openMenu(view, "Dos")
+      fireEvent.click(await screen.findByRole("menuitem", { name: /Habilidades/ }))
+      // El menú ya avisa qué falta, sin esperar a correr una Habilidad.
+      expect(screen.queryByRole("menuitem", { name: /Acorta/ })).toBeNull()
+      fireEvent.click(await screen.findByRole("menuitem", { name: /Configurá un Proveedor/ }))
       expect(openSettings).toHaveBeenCalled()
     })
 
@@ -581,7 +583,8 @@ describe("menú del ⋮⋮", () => {
     test("Esc con el foco fuera del editor (Ajustes) no descarta la barra de error", async () => {
       localStorage.clear()
       const { view } = await setup()
-      await run(view, "Dos", /Acorta/)
+      const editor = (view.dom as HTMLElement & { editor: Parameters<typeof runAiEdit>[0] }).editor
+      runAiEdit(editor, [view.state.doc.child(0).nodeSize], 2)
       await screen.findByText(/Configurá un Proveedor/)
       const out = document.body.appendChild(document.createElement("input"))
       out.focus()
