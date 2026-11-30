@@ -19,12 +19,13 @@ import type { TiptapDoc } from "@/core/types/database"
 //   detección de zona propia — sin mousemove sintético).
 
 // Modelo mockeado: el Proveedor se siembra en localStorage; createModel devuelve el mock (sin red).
+const aiReply = vi.hoisted(() => ({ text: "Dos corto" }))
 vi.mock("@/core/agent/provider", async (orig) => ({
   ...(await orig<object>()),
   createModel: async () =>
     new MockLanguageModelV4({
       doGenerate: async () => ({
-        content: [{ type: "text", text: "Dos corto" }],
+        content: [{ type: "text", text: aiReply.text }],
         finishReason: { unified: "stop", raw: "stop" },
         usage: {
           inputTokens: { total: 1, noCache: 1, cacheRead: 0, cacheWrite: 0 },
@@ -52,7 +53,10 @@ beforeEach(() => {
     }),
   )
 })
-afterEach(() => localStorage.clear())
+afterEach(() => {
+  localStorage.clear()
+  aiReply.text = "Dos corto"
+})
 
 beforeAll(() => {
   document.elementFromPoint = () => null
@@ -107,21 +111,29 @@ const hidden = () => expect(handleRoot().style.visibility).toBe("hidden")
 const visible = () => expect(handleRoot().style.visibility).toBe("")
 
 const posOf = (view: EditorView, text: string) => {
-  const el = [...view.dom.querySelectorAll("p, h1, h2, h3, summary")].find(
+  const el = [...view.dom.querySelectorAll("p, h1, h2, h3, summary, pre")].find(
     (p) => p.textContent === text,
   )!
   return view.posAtDOM(el, 0)
 }
 
-async function hoverBlock(view: EditorView, text: string) {
+// `outer`: selector del contenedor (blockquote, li). Los textblocks se alejan del cursor para
+// que el handle caiga en el contenedor y no en su párrafo.
+async function hoverBlock(view: EditorView, text: string, outer?: string) {
   const pos = posOf(view, text)
-  vi.spyOn(view, "posAtCoords").mockReturnValue({ pos: pos + 1, inside: -1 })
-  for (const el of view.dom.querySelectorAll("p, h1, h2, h3, summary")) {
+  vi.spyOn(view, "posAtCoords").mockReturnValue({
+    pos: pos + 1,
+    inside: outer ? view.state.doc.resolve(pos).before() - 1 : -1,
+  })
+  for (const el of view.dom.querySelectorAll(
+    "p, h1, h2, h3, summary, pre, blockquote, ul, ol, li",
+  )) {
+    const far = outer && !el.matches(outer) && el.tagName === "P"
     vi.spyOn(el, "getBoundingClientRect").mockReturnValue({
-      top: 0,
-      bottom: 24,
-      left: 0,
-      right: 100,
+      top: far ? 900 : 0,
+      bottom: far ? 924 : 24,
+      left: outer && ["UL", "OL"].includes(el.tagName) ? 5000 : 0,
+      right: outer && ["UL", "OL"].includes(el.tagName) ? 5100 : 100,
       width: 100,
       height: 24,
     } as DOMRect)
@@ -163,9 +175,9 @@ test("+ inserta un párrafo vacío debajo del bloque y enfoca", async () => {
 
 describe("menú del ⋮⋮", () => {
   // mousedown selecciona el bloque (node-range); Enter abre el menú (Radix keydown).
-  const openMenu = async (view: EditorView, text: string) => {
-    await hoverBlock(view, text)
-    fireEvent.mouseDown(screen.getByTestId("block-handle"))
+  const openMenu = async (view: EditorView, text: string, outer?: string) => {
+    await hoverBlock(view, text, outer)
+    if (!outer) fireEvent.mouseDown(screen.getByTestId("block-handle"))
     fireEvent.keyDown(screen.getByTestId("block-handle"), { key: "Enter" })
     return screen.findByRole("menu")
   }
@@ -249,8 +261,10 @@ describe("menú del ⋮⋮", () => {
   })
 
   describe("Habilidades", () => {
-    const run = async (view: EditorView, text: string, skill: RegExp) => {
-      await openMenu(view, text)
+    const run = async (view: EditorView, text: string, skill: RegExp, outer?: string) => {
+      view.dispatch(view.state.tr.setMeta("flush", true))
+      await settle()
+      await openMenu(view, text, outer)
       fireEvent.click(await screen.findByRole("menuitem", { name: /Habilidades/ }))
       fireEvent.click(await screen.findByRole("menuitem", { name: skill }))
     }
@@ -287,6 +301,46 @@ describe("menú del ⋮⋮", () => {
       fireEvent.keyDown(window, { key: "Escape" })
       await waitFor(() => expect(screen.queryByRole("button", { name: /Aceptar/ })).toBeNull())
       expect(view.state.doc.eq(before)).toBe(true)
+    })
+
+    const accept = async () =>
+      fireEvent.click(await screen.findByRole("button", { name: /Aceptar/ }))
+    test("heading conserva su nivel", async () => {
+      aiReply.text = "Nuevo título"
+      const { view } = await setup({
+        type: "doc",
+        content: [
+          { type: "heading", attrs: { level: 2 }, content: [{ type: "text", text: "Viejo" }] },
+        ],
+      } as TiptapDoc)
+      await run(view, "Viejo", /Acorta/)
+      await accept()
+      await waitFor(() => expect(view.state.doc.child(0).textContent).toBe("Nuevo título"))
+      expect(view.state.doc.child(0).attrs.level).toBe(2)
+    })
+
+    test("cita devuelve una cita", async () => {
+      aiReply.text = "> Citado"
+      const { view } = await setup({
+        type: "doc",
+        content: [{ type: "blockquote", content: [para("Cita")] }],
+      } as TiptapDoc)
+      await run(view, "Cita", /Acorta/, "blockquote")
+      await accept()
+      await waitFor(() => expect(view.state.doc.child(0).textContent).toBe("Citado"))
+      expect(view.state.doc.child(0).type.name).toBe("blockquote")
+    })
+
+    test.each([
+      ["código", { type: "codeBlock", content: [{ type: "text", text: "const a" }] }, "const a"],
+      ["callout", { type: "callout", attrs: { kind: "note" }, content: [para("Nota")] }, "Nota"],
+    ])("deshabilitado en %s", async (_n, node, text) => {
+      const { view } = await setup({ type: "doc", content: [node, para("fin")] } as TiptapDoc)
+      await openMenu(view, text)
+      expect(await screen.findByRole("menuitem", { name: /Habilidades/ })).toHaveAttribute(
+        "aria-disabled",
+        "true",
+      )
     })
 
     test("editar el documento con la propuesta abierta cierra la barra", async () => {

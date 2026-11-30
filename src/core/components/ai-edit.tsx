@@ -1,6 +1,8 @@
 import { useEffect, useRef } from "react"
 import type { ReactNode } from "react"
 import { createRoot } from "react-dom/client"
+import { Fragment } from "@tiptap/pm/model"
+import type { Node } from "@tiptap/pm/model"
 import { Plugin, PluginKey } from "@tiptap/pm/state"
 import { Decoration, DecorationSet } from "@tiptap/pm/view"
 import type { Editor } from "@tiptap/react"
@@ -8,6 +10,7 @@ import { AlertCircleIcon, CheckIcon, Loader2Icon, Undo2Icon } from "lucide-react
 import { Button } from "@/core/ui/button"
 import { Kbd } from "@/core/ui/kbd"
 import { diffWords, EDIT_SKILLS, runEditSkill } from "@/core/agent/edit-skill"
+import { markdownToDoc } from "@/core/lib/tiptap-markdown"
 
 // Habilidades inline (Acción AI): plugin de ProseMirror con estado por meta. El preview es
 // decoración, NUNCA una transacción del doc (el autosave de 800 ms lo persistiría).
@@ -70,6 +73,28 @@ function Bar({ s, accept, discard }: { s: AiState; accept: () => void; discard: 
   )
 }
 
+// Cita e ítems: la IA reescribe el primer párrafo y el resultado (markdown best-effort, ADR 0018)
+// se reinterpreta. Ítems: se reusan los ítems de la lista parseada, nunca la lista (no anida);
+// texto plano = un ítem del mismo tipo. Lo que sigue al primer párrafo (sublistas) se conserva.
+// ponytail: en una cita con varios párrafos solo se reescribe el primero.
+function rebuild(schema: Editor["schema"], node: Node, result: string): Node | Fragment {
+  // El parser no entiende `- [ ]`: se quita el checkbox (el tipo del ítem lo da el nodo original).
+  const md = result.replace(/^(\s*[-*+] )\[[ xX]\] /gm, "$1")
+  const parsed = schema.nodeFromJSON(markdownToDoc(md)).content
+  const rest = Fragment.fromArray(node.content.content.slice(1))
+  const first = parsed.firstChild
+  if (node.type.name === "blockquote")
+    return node.copy((first?.type === node.type ? first.content : parsed).append(rest))
+  const list = first?.type.name.endsWith("List") ? first : null
+  const items = list ? list.content.content : [first ? parsed : Fragment.empty]
+  return Fragment.fromArray(
+    items.map((it, i) => {
+      const body = it instanceof Fragment ? it : it.content
+      return node.type.create(node.attrs, i === items.length - 1 ? body.append(rest) : body)
+    }),
+  )
+}
+
 function widget(render: () => ReactNode) {
   return () => {
     const el = document.createElement("div")
@@ -95,22 +120,29 @@ export function useAiEdit(editor: Editor) {
     if (!s?.result) return
     // Un solo tr: el plugin se cierra con el mismo meta, un ⌘Z deshace todo.
     // ponytail: reemplaza texto plano (pierde marcas inline, como color/highlight).
-    editor.view.dispatch(
-      editor.state.tr
-        .replaceWith(s.from, s.to, editor.schema.text(s.result))
-        .setMeta(key, { set: null }),
-    )
+    const node = editor.state.doc.nodeAt(s.pos)!
+    const tr = node.isTextblock
+      ? editor.state.tr.replaceWith(s.from, s.to, editor.schema.text(s.result))
+      : editor.state.tr.replaceWith(
+          s.pos,
+          s.pos + node.nodeSize,
+          rebuild(editor.schema, node, s.result),
+        )
+    editor.view.dispatch(tr.setMeta(key, { set: null }))
     editor.commands.focus()
   }
 
   const run = (pos: number, skill: number) => {
     const node = editor.state.doc.nodeAt(pos)
-    if (!node?.isTextblock) return
-    const base = { pos, from: pos + 1, to: pos + 1 + node.content.size, skill }
+    // Cita e ítems no son textblock: el texto a reescribir es el de su primer párrafo.
+    const tb = node?.isTextblock ? node : node?.firstChild
+    if (!node || !tb?.isTextblock) return
+    const from = node.isTextblock ? pos + 1 : pos + 2
+    const base = { pos, from, to: from + tb.content.size, skill }
     abort.current?.abort()
     const ctl = (abort.current = new AbortController())
     setState(editor, { ...base, phase: "loading" })
-    runEditSkill(skill, node.textContent, ctl.signal).then(
+    runEditSkill(skill, tb.textContent, ctl.signal).then(
       (result) => !ctl.signal.aborted && setState(editor, { ...base, phase: "preview", result }),
       (e: Error) =>
         !ctl.signal.aborted && setState(editor, { ...base, phase: "error", error: e.message }),
