@@ -401,6 +401,109 @@ describe("menú del ⋮⋮", () => {
       expect(view.state.doc.child(0).type.name).toBe("taskList")
     })
 
+    // Multi-select por Mod+click en ⋮⋮ arma el set (sin abrir el menú).
+    const selectBlocks = async (view: EditorView, texts: string[]) => {
+      view.dispatch(view.state.tr.setMeta("flush", true))
+      await settle()
+      ;[...view.dom.querySelectorAll("p, h1, h2, h3")].forEach((el, i) =>
+        vi.spyOn(el, "getBoundingClientRect").mockReturnValue({
+          top: i * 24,
+          bottom: (i + 1) * 24,
+          left: 0,
+          right: 100,
+          width: 100,
+          height: 24,
+        } as DOMRect),
+      )
+      for (const text of texts) {
+        await hoverBlock(view, text)
+        fireEvent.mouseDown(screen.getByTestId("block-handle"))
+        fireEvent.click(screen.getByTestId("block-handle"), { metaKey: true })
+      }
+      await waitFor(() =>
+        expect(view.dom.querySelectorAll(".ProseMirror-selectednoderange").length).toBe(
+          texts.length,
+        ),
+      )
+    }
+    const openSel = async () => {
+      fireEvent.keyDown(screen.getByTestId("block-handle"), { key: "Enter" })
+      await screen.findByRole("menu")
+    }
+    const five = () =>
+      ({
+        type: "doc",
+        content: ["Uno", "Dos", "Tres", "Cuatro"].map(para),
+      }) as TiptapDoc
+    const texts = (view: EditorView) => view.state.doc.content.content.map((n) => n.textContent)
+
+    test("N bloques contiguos: label, un diff por bloque y un solo ⌘Z", async () => {
+      mock.reply = "Uno X\n=====\nDos X"
+      const { view } = await setup(five())
+      await selectBlocks(view, ["Uno", "Dos"])
+      await openSel()
+      expect(screen.getByText("2 bloques")).toBeInTheDocument()
+      fireEvent.click(await screen.findByRole("menuitem", { name: /Habilidades/ }))
+      fireEvent.click(await screen.findByRole("menuitem", { name: /Acorta/ }))
+      await accept()
+      await waitFor(() => expect(texts(view)).toEqual(["Uno X", "Dos X", "Tres", "Cuatro"]))
+      undo(view.state, view.dispatch)
+      expect(texts(view)).toEqual(["Uno", "Dos", "Tres", "Cuatro"])
+    })
+
+    test("N bloques NO contiguos: cada bloque muestra su diff en su lugar", async () => {
+      mock.reply = "Uno X\n=====\nCuatro X"
+      const { view } = await setup(five())
+      await selectBlocks(view, ["Cuatro", "Uno"]) // fuera de orden a propósito
+      await openSel()
+      fireEvent.click(await screen.findByRole("menuitem", { name: /Habilidades/ }))
+      fireEvent.click(await screen.findByRole("menuitem", { name: /Acorta/ }))
+      await waitFor(() => expect(view.dom.querySelectorAll(".ai-edit-ins").length).toBe(2))
+      const ps = [...view.dom.querySelectorAll("p")]
+      expect(ps[0].querySelector(".ai-edit-ins")).not.toBeNull()
+      expect(ps[1].querySelector(".ai-edit-ins")).toBeNull()
+      expect(ps[3].querySelector(".ai-edit-ins")).not.toBeNull()
+      expect(texts(view)).toEqual(["Uno", "Dos", "Tres", "Cuatro"]) // nada escrito aún
+      await accept()
+      await waitFor(() => expect(texts(view)).toEqual(["Uno X", "Dos", "Tres", "Cuatro X"]))
+      undo(view.state, view.dispatch)
+      expect(texts(view)).toEqual(["Uno", "Dos", "Tres", "Cuatro"])
+    })
+
+    test("selección mixta con un bloque no editable: Habilidades deshabilitado", async () => {
+      const { view } = await setup({
+        type: "doc",
+        content: [para("Uno"), { type: "codeBlock", content: [{ type: "text", text: "x" }] }],
+      } as TiptapDoc)
+      await selectBlocks(view, ["Uno"])
+      // el code block no entra en el selector de selectBlocks; se suma a mano
+      await hoverBlock(view, "x")
+      fireEvent.mouseDown(screen.getByTestId("block-handle"))
+      fireEvent.click(screen.getByTestId("block-handle"), { metaKey: true })
+      await waitFor(() =>
+        expect(view.dom.querySelectorAll(".ProseMirror-selectednoderange").length).toBe(2),
+      )
+      await openSel()
+      expect(screen.getByText("2 bloques")).toBeInTheDocument()
+      expect(await screen.findByRole("menuitem", { name: /Habilidades/ })).toHaveAttribute(
+        "aria-disabled",
+        "true",
+      )
+    })
+
+    test("cantidad de resultados incorrecta: error y el documento no cambia", async () => {
+      mock.reply = "Solo uno"
+      const { view } = await setup(five())
+      const before = view.state.doc
+      await selectBlocks(view, ["Uno", "Dos"])
+      await openSel()
+      fireEvent.click(await screen.findByRole("menuitem", { name: /Habilidades/ }))
+      fireEvent.click(await screen.findByRole("menuitem", { name: /Acorta/ }))
+      await screen.findByText(/1 bloques en vez de 2/)
+      expect(screen.queryByRole("button", { name: /Aceptar/ })).toBeNull()
+      expect(view.state.doc.eq(before)).toBe(true)
+    })
+
     test.each([
       ["código", { type: "codeBlock", content: [{ type: "text", text: "const a" }] }, "const a"],
       ["callout", { type: "callout", attrs: { kind: "note" }, content: [para("Nota")] }, "Nota"],

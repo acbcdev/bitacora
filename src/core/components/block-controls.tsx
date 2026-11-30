@@ -818,17 +818,18 @@ const AI_SKILLS = [
   { label: "Acorta", Icon: ScissorsIcon },
   { label: "Traduce al inglés", Icon: LanguagesIcon },
 ]
-// ponytail: N bloques (ticket 07) lo amplía.
 const AI_EDITABLE = new Set(["paragraph", "heading", "blockquote", "listItem", "taskItem"])
 
 function blockMenu(
   t: BlockTarget,
   editor: Editor,
-  runAi: (pos: number, skill: number) => void,
+  runAi: (positions: number[], skill: number) => void,
   sel: BlockTarget[] = [],
 ): ReactNode {
   const stale = () => !t.node.eq(editor.state.doc.nodeAt(t.pos) ?? ({} as Node))
   const multi = sel.length > 1
+  // El set del multi-select puede estar en cualquier orden; el diff y el tr van en orden de doc.
+  const blocks = multi ? sel.toSorted((a, b) => a.pos - b.pos) : [t]
   const label = multi ? `${sel.length} bloques` : blockLabel(editor.state.doc, t)
   return (
     <>
@@ -880,7 +881,7 @@ function blockMenu(
       </DropdownMenuItem>
       <DropdownMenuSeparator />
       <DropdownMenuSub>
-        <DropdownMenuSubTrigger disabled={multi || !AI_EDITABLE.has(t.node.type.name)}>
+        <DropdownMenuSubTrigger disabled={!blocks.every((b) => AI_EDITABLE.has(b.node.type.name))}>
           <WandSparklesIcon className={itemIcon} /> Habilidades
         </DropdownMenuSubTrigger>
         <DropdownMenuSubContent className="min-w-48">
@@ -888,8 +889,12 @@ function blockMenu(
             <DropdownMenuItem
               key={skill}
               onSelect={() => {
-                if (stale()) return
-                runAi(t.pos, i)
+                if (blocks.some((b) => !b.node.eq(editor.state.doc.nodeAt(b.pos) ?? ({} as Node))))
+                  return
+                runAi(
+                  blocks.map((b) => b.pos),
+                  i,
+                )
               }}
             >
               <Icon className={itemIcon} /> {skill}

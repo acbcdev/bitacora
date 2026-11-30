@@ -38,21 +38,35 @@ const unfence = (t: string) =>
     .replace(/\n?```$/, "")
     .trim()
 
-export async function runEditSkill(skill: number, text: string, abortSignal: AbortSignal) {
+// ponytail: N bloques = un texto con separador y se valida la cantidad al volver; si el modelo
+// mete el separador dentro de un bloque, falla con error (no hay reparación).
+const SEP = "\n=====\n"
+
+// Devuelve un resultado por texto de entrada.
+export async function runEditSkill(skill: number, texts: string[], abortSignal: AbortSignal) {
   const active = resolveActive(parseAgentSettings(localStorage.getItem(PROVIDER_KEY)))
   if (!active) throw new NoProviderError()
   const model = await createModel(active.provider, active.modelId)
   // El SDK baja recién acá, no con el bundle principal.
   const { generateText } = await import("ai")
+  const n = texts.length
+  const multi =
+    n > 1
+      ? `\nHay ${n} bloques separados por una línea "=====". Devolvé los ${n} reescritos, en el mismo orden y separados por esa misma línea.`
+      : ""
   const { text: out } = await generateText({
     model,
-    instructions: `${EDIT_SKILLS[skill].task}\n${RULE}`,
-    prompt: text,
+    instructions: `${EDIT_SKILLS[skill].task}\n${RULE}${multi}`,
+    prompt: texts.join(SEP),
     abortSignal,
   })
   const clean = unfence(out)
   if (!clean) throw new Error("La IA devolvió una respuesta vacía")
-  return clean
+  if (n === 1) return [clean]
+  const parts = clean.split(/\n\s*={5}\s*\n/).map((x) => x.trim())
+  if (parts.length !== n || parts.some((x) => !x))
+    throw new Error(`La IA devolvió ${parts.length} bloques en vez de ${n}`)
+  return parts
 }
 
 // Diff por palabras (LCS). ponytail: O(n·m) alcanza para un bloque; ignora marcas inline.

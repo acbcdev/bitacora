@@ -358,7 +358,7 @@ export function FormatBubbleMenu({ editor }: { editor: Editor }) {
     setSkillsOpen(false)
     // El plugin del bubble solo reevalúa shouldShow si cambia la selección o el doc: se lo oculta a mano.
     editor.view.dispatch(editor.state.tr.setMeta(BUBBLE_KEY, "hide"))
-    runAiEdit(editor, $from.before(), skill, { from, to })
+    runAiEdit(editor, [$from.before()], skill, { from, to })
   }
 
   function applyBlock(index: number) {
