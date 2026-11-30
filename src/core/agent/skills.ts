@@ -13,25 +13,24 @@ export const BUILTIN_SKILLS: Skill[] = [
     name: "resumir",
     description: "Una nota o notebook",
     prompt:
-      "Resumí el contenido que te indico (adjunto o abierto) en pocos puntos claros. Conservá los datos concretos y no inventes nada que no esté ahí.",
+      "Resumí el contenido que te indico (adjunto o abierto) en pocos puntos claros. Cada punto sale del texto: conservá los datos concretos (nombres, fechas, cifras) tal como están.",
   },
   {
     name: "explicar",
     description: "Explicame algo con simpleza",
-    prompt:
-      "Explicame el tema o el texto que te indico de forma simple, con un ejemplo corto. Si hay algo ambiguo, decime qué asumiste.",
+    prompt: "Explicame el tema o el texto que te indico de forma simple, con un ejemplo corto.",
   },
   {
     name: "habitos",
     description: "Feedback de cómo te va",
     prompt:
-      "Hacé un review de mis hábitos: cómo me viene yendo con cada uno (rachas, constancia, qué mejoró o empeoró). Destacá lo que va bien, señalá dónde estoy flojo y dame un consejo concreto para la próxima semana. Sé honesto y breve.",
+      "Hacé un review de mis hábitos con los datos de get_habits: cómo me viene yendo con cada uno (rachas, constancia, qué mejoró o empeoró). Destacá lo que va bien, señalá dónde estoy flojo con honestidad, y cerrá con un consejo concreto para la próxima semana.",
   },
   {
     name: "mejorar",
     description: "Mejorar el texto de una nota",
     prompt:
-      "Mejorá el texto que te indico: corregí errores, hacelo más claro y fluido, y reescribí las partes confusas sin cambiar el sentido ni mi voz. Si hay cambios, proponelos como edición de la nota.",
+      "Mejorá el texto que te indico: corregí errores, hacelo más claro y fluido, y reescribí las partes confusas conservando el sentido y mi voz. Entregá los cambios como edición de la nota con update_note.",
   },
 ]
 
