@@ -19,14 +19,12 @@ export type Chat = {
 export const MAX_CHATS = 20
 export const MAX_RESULT = 2000
 
-// Título = la primera pregunta del usuario.
+// Título = la primera pregunta del usuario. Solo la parte 0: el resto son Skill y adjuntos.
 export function chatTitle(messages: ModelMessage[]) {
   const m = messages.find((x) => x.role === "user")
   if (!m) return "Nuevo chat"
-  const t =
-    typeof m.content === "string"
-      ? m.content
-      : m.content.map((p) => (p.type === "text" ? p.text : "")).join("")
+  const first = typeof m.content === "string" ? m.content : m.content[0]
+  const t = typeof first === "string" ? first : first?.type === "text" ? first.text : ""
   return t.trim() || "Nuevo chat"
 }
 

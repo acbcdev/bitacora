@@ -1,5 +1,7 @@
 import type { ModelMessage } from "ai"
+import { userMessage } from "./attachments"
 import {
+  chatTitle,
   MAX_CHATS,
   MAX_RESULT,
   parseChats,
@@ -76,4 +78,9 @@ test("upsertChat persiste el meter y lo conserva si el guardado no trae uno (men
   l = upsertChat(l, "a", [user("1"), user("2")], 20)
   expect(l[0].meter).toEqual(meter)
   expect(upsertChat([], "b", [user("x")], 0)[0]).not.toHaveProperty("meter")
+})
+
+test("título = texto del usuario, sin la instrucción del Skill", () => {
+  const m = userMessage("/mejorar", [], { name: "mejorar", prompt: "Mejorá la nota", args: "" })
+  expect(chatTitle([m])).toBe("/mejorar")
 })
