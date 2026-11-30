@@ -14,3 +14,9 @@ test("el texto del modelo es inerte (no HTML)", () => {
   expect(screen.getByText("<img src=x onerror=alert(1)>")).toBeInTheDocument()
   expect(document.querySelector("img")).toBeNull()
 })
+
+test("en vivo: cerrado, muestra la última frase completa", async () => {
+  render(<ReasoningBlock live>{"Leo la nota. Ahora reviso el tít"}</ReasoningBlock>)
+  expect(await screen.findByText("Leo la nota.")).toBeInTheDocument()
+  expect(screen.getByRole("button")).toHaveAttribute("aria-expanded", "false")
+})

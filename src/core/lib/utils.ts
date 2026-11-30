@@ -20,3 +20,16 @@ export const MOD = isMac() ? "⌘" : "Ctrl"
 
 export const mod = (key: string) => `${MOD}+${key}`
 export const alt = (key: string) => `${isMac() ? "⌥" : "Alt"}+${key}`
+
+// Última frase COMPLETA de un razonamiento en stream, sin markdown: el último tramo puede estar
+// a medio escribir, así que se toma el anteúltimo.
+export const lastSentence = (raw: string) =>
+  (
+    raw
+      .split(/(?<=[.!?:])\s+|\n+/)
+      .slice(0, -1)
+      .at(-1) ?? ""
+  )
+    .replace(/[*#`_]/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
