@@ -8,7 +8,8 @@ import type { Editor } from "@tiptap/react"
 import { AlertCircleIcon, CheckIcon, Loader2Icon, Undo2Icon } from "lucide-react"
 import { Button } from "@/core/ui/button"
 import { Kbd } from "@/core/ui/kbd"
-import { diffWords, EDIT_SKILLS, runEditSkill } from "@/core/agent/edit-skill"
+import { useAgentUi } from "@/agent/agent-ui"
+import { diffWords, EDIT_SKILLS, NoProviderError, runEditSkill } from "@/core/agent/edit-skill"
 
 // Habilidades inline (Acción AI): plugin de ProseMirror con estado por meta. El preview es
 // decoración, NUNCA una transacción del doc (el autosave de 800 ms lo persistiría).
@@ -21,6 +22,7 @@ type AiState = {
   phase: "loading" | "preview" | "error"
   result?: string
   error?: string
+  noProvider?: boolean
 }
 const key = new PluginKey<AiState | null>("aiEdit")
 const setState = (editor: Editor, s: AiState | null) =>
@@ -38,7 +40,9 @@ export const runAiEdit: (editor: Editor, ...a: Parameters<Run>) => void = (edito
 const surface =
   "-mx-3 my-4 flex min-h-14 items-center gap-3 rounded-lg border border-foreground/8 bg-secondary px-5 py-3 text-base shadow-lg animate-in fade-in-0 slide-in-from-top-1 duration-100 motion-reduce:animate-none"
 
-function Bar({ s, accept, discard }: { s: AiState; accept: () => void; discard: () => void }) {
+type Actions = { accept: () => void; discard: () => void; retry: () => void; settings: () => void }
+
+function Bar({ s, accept, discard, retry, settings }: { s: AiState } & Actions) {
   if (s.phase === "loading")
     return (
       <div className={surface}>
@@ -54,6 +58,14 @@ function Bar({ s, accept, discard }: { s: AiState; accept: () => void; discard: 
       <div className={surface}>
         <AlertCircleIcon className="size-4 shrink-0 text-destructive" />
         <span className="flex-1 text-destructive">{s.error}</span>
+        <Button
+          size="sm"
+          variant="ghost"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={s.noProvider ? settings : retry}
+        >
+          {s.noProvider ? "Abrir Ajustes" : "Reintentar"}
+        </Button>
         <Kbd>Esc</Kbd>
       </div>
     )
@@ -94,6 +106,7 @@ function widget(render: () => ReactNode) {
 // Registra el plugin y devuelve `run(pos, skill)` para el menú del bloque.
 export function useAiEdit(editor: Editor) {
   const abort = useRef<AbortController | null>(null)
+  const { openSettings } = useAgentUi()
   const cur = () => key.getState(editor.state) ?? null
 
   const discard = () => {
@@ -133,13 +146,23 @@ export function useAiEdit(editor: Editor) {
     runEditSkill(skill, editor.state.doc.textBetween(base.from, base.to), ctl.signal).then(
       (result) => !ctl.signal.aborted && setState(editor, { ...base, phase: "preview", result }),
       (e: Error) =>
-        !ctl.signal.aborted && setState(editor, { ...base, phase: "error", error: e.message }),
+        !ctl.signal.aborted &&
+        setState(editor, {
+          ...base,
+          phase: "error",
+          error: e.message,
+          noProvider: e instanceof NoProviderError,
+        }),
     )
   }
 
   // Siempre apunta al closure más reciente (el plugin se registra una sola vez).
-  const ctl = useRef({ accept, discard })
-  ctl.current = { accept, discard }
+  const retry = () => {
+    const s = cur()
+    if (s) run(s.pos, s.skill, s.inline ? { from: s.from, to: s.to } : undefined)
+  }
+  const ctl = useRef<Actions>({ accept, discard, retry, settings: openSettings })
+  ctl.current = { accept, discard, retry, settings: openSettings }
   runners.set(editor, run)
 
   useEffect(() => {
@@ -176,6 +199,8 @@ export function useAiEdit(editor: Editor) {
                   s={s}
                   accept={() => ctl.current.accept()}
                   discard={() => ctl.current.discard()}
+                  retry={() => ctl.current.retry()}
+                  settings={() => ctl.current.settings()}
                 />
               )),
               { ...stop, side: -1, key: `bar-${s.phase}-${s.error ?? ""}` },
