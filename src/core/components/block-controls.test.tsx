@@ -305,6 +305,14 @@ describe("menú del ⋮⋮", () => {
 
     const accept = async () =>
       fireEvent.click(await screen.findByRole("button", { name: /Aceptar/ }))
+    const item = (type: string, text: string, attrs?: object) => ({
+      type,
+      attrs,
+      content: [para(text)],
+    })
+    const types = (view: EditorView) =>
+      view.state.doc.child(0).content.content.map((n) => `${n.type.name}:${n.textContent}`)
+
     test("heading conserva su nivel", async () => {
       aiReply.text = "Nuevo título"
       const { view } = await setup({
@@ -329,6 +337,59 @@ describe("menú del ⋮⋮", () => {
       await accept()
       await waitFor(() => expect(view.state.doc.child(0).textContent).toBe("Citado"))
       expect(view.state.doc.child(0).type.name).toBe("blockquote")
+    })
+
+    test("ítem + respuesta con dos puntos deja 2 ítems en la misma lista; ⌘Z de un paso", async () => {
+      aiReply.text = "- a\n- b"
+      const { view } = await setup({
+        type: "doc",
+        content: [
+          {
+            type: "bulletList",
+            content: [item("listItem", "x"), item("listItem", "y"), item("listItem", "z")],
+          },
+        ],
+      } as TiptapDoc)
+      await run(view, "y", /Acorta/, "li")
+      await accept()
+      await waitFor(() =>
+        expect(types(view)).toEqual(["listItem:x", "listItem:a", "listItem:b", "listItem:z"]),
+      )
+      expect(view.state.doc.child(0).type.name).toBe("bulletList")
+      undo(view.state, view.dispatch)
+      expect(types(view)).toEqual(["listItem:x", "listItem:y", "listItem:z"])
+    })
+
+    test("ítem numerado + texto plano deja 1 ítem de la misma lista", async () => {
+      aiReply.text = "Plano"
+      const { view } = await setup({
+        type: "doc",
+        content: [{ type: "orderedList", content: [item("listItem", "x"), item("listItem", "y")] }],
+      } as TiptapDoc)
+      await run(view, "y", /Acorta/, "li")
+      await accept()
+      await waitFor(() => expect(types(view)).toEqual(["listItem:x", "listItem:Plano"]))
+      expect(view.state.doc.child(0).type.name).toBe("orderedList")
+    })
+
+    test("to-do sigue siendo to-do", async () => {
+      aiReply.text = "- [ ] a\n- [ ] b"
+      const { view } = await setup({
+        type: "doc",
+        content: [
+          {
+            type: "taskList",
+            content: [
+              item("taskItem", "x", { checked: false }),
+              item("taskItem", "y", { checked: true }),
+            ],
+          },
+        ],
+      } as TiptapDoc)
+      await run(view, "y", /Acorta/, "li")
+      await accept()
+      await waitFor(() => expect(types(view)).toEqual(["taskItem:x", "taskItem:a", "taskItem:b"]))
+      expect(view.state.doc.child(0).type.name).toBe("taskList")
     })
 
     test.each([

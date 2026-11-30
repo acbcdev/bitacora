@@ -819,7 +819,7 @@ const AI_SKILLS = [
   { label: "Traduce al inglés", Icon: LanguagesIcon },
 ]
 // ponytail: N bloques (ticket 07) lo amplía.
-const AI_EDITABLE = new Set(["paragraph", "heading", "blockquote"])
+const AI_EDITABLE = new Set(["paragraph", "heading", "blockquote", "listItem", "taskItem"])
 
 function blockMenu(
   t: BlockTarget,
