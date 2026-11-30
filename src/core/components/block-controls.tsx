@@ -24,6 +24,10 @@ import {
   QuoteIcon,
   SigmaIcon,
   SparklesIcon,
+  WandSparklesIcon,
+  CircleCheckIcon,
+  LanguagesIcon,
+  ScissorsIcon,
   Trash2Icon,
   TypeIcon,
 } from "lucide-react"
@@ -325,7 +329,7 @@ function blockAtY(view: EditorView, y: number): BlockTarget | null {
 }
 
 // Key de las decoraciones del multi-select de bloques (compartido plugin/componente).
-const selDecoKey = new PluginKey("blockSelDeco")
+export const selDecoKey = new PluginKey("blockSelDeco")
 
 export function BlockControls({
   editor,
@@ -722,7 +726,7 @@ export function BlockControls({
                 if (!editor.isDestroyed) editor.view.focus()
               }}
             >
-              {target.current ? blockMenu(target.current, editor) : null}
+              {target.current ? blockMenu(target.current, editor, selRef.current) : null}
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
@@ -806,9 +810,18 @@ async function copyMarkdown(editor: Editor, t: BlockTarget) {
 // hover (fija su target al abrir). Los
 // handlers capturan t en render y validan contra el doc vivo (un undo/edición externa
 // puede borrar el bloque entre apertura y click).
-function blockMenu(t: BlockTarget, editor: Editor): ReactNode {
+const AI_SKILLS = [
+  { label: "Mejora la redacción", Icon: WandSparklesIcon },
+  { label: "Revisa", Icon: CircleCheckIcon },
+  { label: "Acorta", Icon: ScissorsIcon },
+  { label: "Traduce al inglés", Icon: LanguagesIcon },
+]
+const AI_EDITABLE = new Set(["paragraph", "heading", "listItem", "taskItem", "blockquote"])
+
+function blockMenu(t: BlockTarget, editor: Editor, sel: BlockTarget[] = []): ReactNode {
   const stale = () => !t.node.eq(editor.state.doc.nodeAt(t.pos) ?? ({} as Node))
-  const label = blockLabel(editor.state.doc, t)
+  const multi = sel.length > 1
+  const label = multi ? `${sel.length} bloques` : blockLabel(editor.state.doc, t)
   return (
     <>
       {label && <DropdownMenuLabel className="text-fg-secondary">{label}</DropdownMenuLabel>}
@@ -858,10 +871,35 @@ function blockMenu(t: BlockTarget, editor: Editor): ReactNode {
         <DropdownMenuShortcut>Del</DropdownMenuShortcut>
       </DropdownMenuItem>
       <DropdownMenuSeparator />
-      {/* ponytail: placeholder sin backend IA — feature propia cuando exista spec. */}
-      <DropdownMenuItem disabled>
+      {/* PROTOTYPE (prototype/editar-con-ia): el ticket 02 reemplaza esto por la implementación real. */}
+      <DropdownMenuSub>
+        <DropdownMenuSubTrigger
+          disabled={!(multi ? sel : [t]).every((b) => AI_EDITABLE.has(b.node.type.name))}
+        >
+          <WandSparklesIcon className={itemIcon} /> Habilidades
+        </DropdownMenuSubTrigger>
+        <DropdownMenuSubContent className="min-w-48">
+          {AI_SKILLS.map(({ label: skill, Icon }, i) => (
+            <DropdownMenuItem
+              key={skill}
+              onSelect={() => {
+                if (stale()) return
+                editor.view.dom.dispatchEvent(
+                  new CustomEvent("proto-edit-ai", {
+                    detail: { positions: (multi ? sel : [t]).map((b) => b.pos), skill: i },
+                  }),
+                )
+              }}
+            >
+              <Icon className={itemIcon} /> {skill}
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuSubContent>
+      </DropdownMenuSub>
+      <DropdownMenuItem
+        onSelect={() => editor.view.dom.dispatchEvent(new CustomEvent("proto-ask-ai"))}
+      >
         <SparklesIcon className={itemIcon} /> Preguntar a la IA
-        <DropdownMenuShortcut className="tracking-normal">Pronto</DropdownMenuShortcut>
       </DropdownMenuItem>
     </>
   )
