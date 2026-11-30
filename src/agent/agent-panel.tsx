@@ -608,7 +608,7 @@ function Chat({
           <div className="flex flex-col gap-1 rounded-xl bg-card p-3 ring-1 ring-border transition-shadow duration-150 focus-within:ring-2 focus-within:ring-ring/50">
             {/* Chips solo si hay (contexto abierto o adjuntos): sin chips no hay fila vacía arriba. */}
             {((open && !chipOff) || picked.length > 0) && (
-              <div className="flex min-w-0 flex-col gap-1">
+              <div className="flex min-w-0 flex-wrap gap-1">
                 {open && !chipOff && (
                   <span className="flex w-fit max-w-full items-center gap-1 rounded-pill bg-muted py-0.5 pr-1 pl-3 text-xs">
                     <span className="truncate">{open.title || "(sin título)"}</span>
