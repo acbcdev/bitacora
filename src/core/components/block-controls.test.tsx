@@ -210,11 +210,14 @@ describe("menú del ⋮⋮", () => {
     await waitFor(() => expect(writeText).toHaveBeenCalledWith("## Dos"))
   })
 
-  test("Preguntar a la IA está deshabilitado", async () => {
+  // PROTOTYPE: el ticket 02 lo reemplaza por tests de Habilidades con el modelo mockeado.
+  test("Preguntar a la IA y Habilidades están habilitados", async () => {
     const { view } = await setup()
     await openMenu(view, "Dos")
     const ia = await screen.findByRole("menuitem", { name: /Preguntar a la IA/ })
-    expect(ia).toHaveAttribute("aria-disabled", "true")
+    expect(ia).not.toHaveAttribute("aria-disabled", "true")
+    const skills = await screen.findByRole("menuitem", { name: /Habilidades/ })
+    expect(skills).not.toHaveAttribute("aria-disabled", "true")
   })
 
   // Desplegable (editor-blocks/01): hover en el título agarra el bloque entero, no el summary.

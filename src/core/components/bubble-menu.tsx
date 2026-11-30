@@ -19,6 +19,7 @@ import {
   SigmaIcon,
   TypeIcon,
   XIcon,
+  WandSparklesIcon,
 } from "lucide-react"
 import { cn } from "@/core/lib/utils"
 import { Popover, PopoverContent, PopoverTrigger } from "@/core/ui/popover"
@@ -472,6 +473,45 @@ export function FormatBubbleMenu({ editor }: { editor: Editor }) {
         data-testid="bubble-menu"
         className="flex items-center gap-0.5 rounded-pill border border-border bg-popover p-1 shadow-md"
       >
+        {/* PROTOTYPE (prototype/editar-con-ia): Habilidades sobre el texto seleccionado. */}
+        <Popover>
+          <PopoverTrigger asChild>
+            <button
+              type="button"
+              aria-label="Habilidades"
+              className="flex h-8 items-center gap-2 rounded-pill pr-2.5 pl-3 text-sm font-semibold whitespace-nowrap outline-none transition-colors hover:bg-muted"
+            >
+              <span className="text-muted-foreground">
+                <WandSparklesIcon size={16} />
+              </span>
+              Habilidades
+            </button>
+          </PopoverTrigger>
+          <PopoverContent
+            className="w-[200px] gap-0 rounded-lg p-1.5"
+            align="start"
+            onMouseDown={preventFocus}
+            onOpenAutoFocus={(e) => e.preventDefault()}
+            onCloseAutoFocus={(e) => e.preventDefault()}
+          >
+            {["Mejora la redacción", "Revisa", "Acorta", "Traduce al inglés"].map((label, i) => (
+              <button
+                key={label}
+                type="button"
+                onClick={() => {
+                  const { from, to } = editor.state.selection
+                  editor.view.dom.dispatchEvent(
+                    new CustomEvent("proto-edit-ai", { detail: { range: { from, to }, skill: i } }),
+                  )
+                }}
+                className="flex w-full items-center rounded-md px-2 py-1.5 text-left text-sm transition-colors hover:bg-muted"
+              >
+                {label}
+              </button>
+            ))}
+          </PopoverContent>
+        </Popover>
+        <Sep />
         {/* Select de bloque: label del tipo actual + conversión en popover. */}
         <Popover
           open={turnOpen}
