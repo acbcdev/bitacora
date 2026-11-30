@@ -4,12 +4,14 @@ import { createRoot } from "react-dom/client"
 import { Fragment } from "@tiptap/pm/model"
 import type { Node } from "@tiptap/pm/model"
 import { Plugin, PluginKey } from "@tiptap/pm/state"
+import type { EditorState } from "@tiptap/pm/state"
 import { Decoration, DecorationSet } from "@tiptap/pm/view"
 import type { Editor } from "@tiptap/react"
 import { AlertCircleIcon, CheckIcon, Loader2Icon, Undo2Icon } from "lucide-react"
 import { Button } from "@/core/ui/button"
 import { Kbd } from "@/core/ui/kbd"
-import { diffWords, EDIT_SKILLS, runEditSkill } from "@/core/agent/edit-skill"
+import { useAgentUi } from "@/agent/agent-ui"
+import { diffWords, EDIT_SKILLS, NoProviderError, runEditSkill } from "@/core/agent/edit-skill"
 import { markdownToDoc } from "@/core/lib/tiptap-markdown"
 
 // Habilidades inline (Acción AI): plugin de ProseMirror con estado por meta. El preview es
@@ -19,18 +21,31 @@ type AiState = {
   from: number // texto que se reescribe, en coords del doc
   to: number
   skill: number
+  inline?: boolean // selección dentro del bloque (burbuja): resalte en línea, no bloque teñido
   phase: "loading" | "preview" | "error"
   result?: string
   error?: string
+  noProvider?: boolean
 }
 const key = new PluginKey<AiState | null>("aiEdit")
 const setState = (editor: Editor, s: AiState | null) =>
   editor.view.dispatch(editor.state.tr.setMeta(key, { set: s }))
 
+// La burbuja de formato se oculta mientras hay una Habilidad en curso.
+export const aiActive = (state: EditorState) => !!key.getState(state)
+
+// `run` de cada editor, para que la burbuja dispare Habilidades sin registrar el plugin otra vez.
+const runners = new WeakMap<Editor, Run>()
+type Run = (pos: number, skill: number, range?: { from: number; to: number }) => void
+export const runAiEdit: (editor: Editor, ...a: Parameters<Run>) => void = (editor, ...a) =>
+  runners.get(editor)?.(...a)
+
 const surface =
   "-mx-3 my-4 flex min-h-14 items-center gap-3 rounded-lg border border-foreground/8 bg-secondary px-5 py-3 text-base shadow-lg animate-in fade-in-0 slide-in-from-top-1 duration-100 motion-reduce:animate-none"
 
-function Bar({ s, accept, discard }: { s: AiState; accept: () => void; discard: () => void }) {
+type Actions = { accept: () => void; discard: () => void; retry: () => void; settings: () => void }
+
+function Bar({ s, accept, discard, retry, settings }: { s: AiState } & Actions) {
   if (s.phase === "loading")
     return (
       <div className={surface}>
@@ -46,6 +61,14 @@ function Bar({ s, accept, discard }: { s: AiState; accept: () => void; discard: 
       <div className={surface}>
         <AlertCircleIcon className="size-4 shrink-0 text-destructive" />
         <span className="flex-1 text-destructive">{s.error}</span>
+        <Button
+          size="sm"
+          variant="ghost"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={s.noProvider ? settings : retry}
+        >
+          {s.noProvider ? "Abrir Ajustes" : "Reintentar"}
+        </Button>
         <Kbd>Esc</Kbd>
       </div>
     )
@@ -108,6 +131,7 @@ function widget(render: () => ReactNode) {
 // Registra el plugin y devuelve `run(pos, skill)` para el menú del bloque.
 export function useAiEdit(editor: Editor) {
   const abort = useRef<AbortController | null>(null)
+  const { openSettings } = useAgentUi()
   const cur = () => key.getState(editor.state) ?? null
 
   const discard = () => {
@@ -119,7 +143,9 @@ export function useAiEdit(editor: Editor) {
     const s = cur()
     if (!s?.result) return
     // Un solo tr: el plugin se cierra con el mismo meta, un ⌘Z deshace todo.
-    // ponytail: reemplaza texto plano (pierde marcas inline, como color/highlight).
+    // ponytail: reemplaza texto plano (pierde marcas inline, como color/highlight). Decisión
+    // ticket 08: en una selección, las marcas DENTRO del rango (negrita, itálica…) se pierden
+    // igual; el resto del bloque conserva las suyas.
     const node = editor.state.doc.nodeAt(s.pos)!
     const tr = node.isTextblock
       ? editor.state.tr.replaceWith(s.from, s.to, editor.schema.text(s.result))
@@ -132,26 +158,44 @@ export function useAiEdit(editor: Editor) {
     editor.commands.focus()
   }
 
-  const run = (pos: number, skill: number) => {
+  // Sin `range` reescribe el bloque entero; con `range` (burbuja) solo esa selección del bloque.
+  const run: Run = (pos, skill, range) => {
     const node = editor.state.doc.nodeAt(pos)
     // Cita e ítems no son textblock: el texto a reescribir es el de su primer párrafo.
     const tb = node?.isTextblock ? node : node?.firstChild
     if (!node || !tb?.isTextblock) return
-    const from = node.isTextblock ? pos + 1 : pos + 2
-    const base = { pos, from, to: from + tb.content.size, skill }
+    const start = node.isTextblock ? pos + 1 : pos + 2
+    const base = {
+      pos,
+      from: range?.from ?? start,
+      to: range?.to ?? start + tb.content.size,
+      inline: !!range,
+      skill,
+    }
     abort.current?.abort()
     const ctl = (abort.current = new AbortController())
     setState(editor, { ...base, phase: "loading" })
-    runEditSkill(skill, tb.textContent, ctl.signal).then(
+    runEditSkill(skill, editor.state.doc.textBetween(base.from, base.to), ctl.signal).then(
       (result) => !ctl.signal.aborted && setState(editor, { ...base, phase: "preview", result }),
       (e: Error) =>
-        !ctl.signal.aborted && setState(editor, { ...base, phase: "error", error: e.message }),
+        !ctl.signal.aborted &&
+        setState(editor, {
+          ...base,
+          phase: "error",
+          error: e.message,
+          noProvider: e instanceof NoProviderError,
+        }),
     )
   }
 
   // Siempre apunta al closure más reciente (el plugin se registra una sola vez).
-  const ctl = useRef({ accept, discard })
-  ctl.current = { accept, discard }
+  const retry = () => {
+    const s = cur()
+    if (s) run(s.pos, s.skill, s.inline ? { from: s.from, to: s.to } : undefined)
+  }
+  const ctl = useRef<Actions>({ accept, discard, retry, settings: openSettings })
+  ctl.current = { accept, discard, retry, settings: openSettings }
+  runners.set(editor, run)
 
   useEffect(() => {
     const plugin = new Plugin<AiState | null>({
@@ -175,9 +219,11 @@ export function useAiEdit(editor: Editor) {
           if (!s || !state.doc.nodeAt(s.pos)) return null
           const stop = { stopEvent: () => true, ignoreSelection: true }
           const decos = [
-            Decoration.node(s.pos, s.pos + state.doc.nodeAt(s.pos)!.nodeSize, {
-              class: "ai-edit-block",
-            }),
+            s.inline
+              ? Decoration.inline(s.from, s.to, { class: "ai-edit-sel" })
+              : Decoration.node(s.pos, s.pos + state.doc.nodeAt(s.pos)!.nodeSize, {
+                  class: "ai-edit-block",
+                }),
             Decoration.widget(
               s.pos,
               widget(() => (
@@ -185,6 +231,8 @@ export function useAiEdit(editor: Editor) {
                   s={s}
                   accept={() => ctl.current.accept()}
                   discard={() => ctl.current.discard()}
+                  retry={() => ctl.current.retry()}
+                  settings={() => ctl.current.settings()}
                 />
               )),
               { ...stop, side: -1, key: `bar-${s.phase}-${s.error ?? ""}` },

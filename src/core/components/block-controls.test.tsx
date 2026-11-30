@@ -6,6 +6,7 @@ import type { EditorView } from "@tiptap/pm/view"
 import { Editor } from "@/core/components/editor"
 import { blockLabel } from "@/core/components/block-controls"
 import type { TiptapDoc } from "@/core/types/database"
+import { AgentUiContext } from "@/agent/agent-ui"
 
 // Contrato de bloques (.scratch/editor-notion-ux/spec.md, historia 6 / issue 05, v2):
 // - Handle + ⋮⋮ en el margen izquierdo del bloque hovered, todos los niveles.
@@ -19,24 +20,29 @@ import type { TiptapDoc } from "@/core/types/database"
 //   detección de zona propia — sin mousemove sintético).
 
 // Modelo mockeado: el Proveedor se siembra en localStorage; createModel devuelve el mock (sin red).
-const aiReply = vi.hoisted(() => ({ text: "Dos corto" }))
+const mock = vi.hoisted(() => ({ reply: "Dos corto", fail: false }))
 vi.mock("@/core/agent/provider", async (orig) => ({
   ...(await orig<object>()),
   createModel: async () =>
     new MockLanguageModelV4({
-      doGenerate: async () => ({
-        content: [{ type: "text", text: aiReply.text }],
-        finishReason: { unified: "stop", raw: "stop" },
-        usage: {
-          inputTokens: { total: 1, noCache: 1, cacheRead: 0, cacheWrite: 0 },
-          outputTokens: { total: 1, text: 1, reasoning: 0 },
-        },
-        warnings: [],
-      }),
+      doGenerate: async () => {
+        if (mock.fail) throw new Error("Failed to fetch")
+        return {
+          content: [{ type: "text", text: mock.reply }],
+          finishReason: { unified: "stop", raw: "stop" },
+          usage: {
+            inputTokens: { total: 1, noCache: 1, cacheRead: 0, cacheWrite: 0 },
+            outputTokens: { total: 1, text: 1, reasoning: 0 },
+          },
+          warnings: [],
+        }
+      },
     }),
 }))
 
 beforeEach(() => {
+  mock.reply = "Dos corto"
+  mock.fail = false
   localStorage.setItem(
     "bita-agent-provider",
     JSON.stringify({
@@ -55,7 +61,8 @@ beforeEach(() => {
 })
 afterEach(() => {
   localStorage.clear()
-  aiReply.text = "Dos corto"
+  mock.reply = "Dos corto"
+  mock.fail = false
 })
 
 beforeAll(() => {
@@ -67,19 +74,21 @@ const para = (text: string) => ({
   content: text ? [{ type: "text", text }] : undefined,
 })
 
-async function setup(initial?: TiptapDoc) {
+async function setup(initial?: TiptapDoc, openSettings = () => {}) {
   const onChange = vi.fn()
   const { container } = render(
-    <Editor
-      content={
-        initial ??
-        ({
-          type: "doc",
-          content: [para("Uno"), para("Dos"), para("Tres")],
-        } as TiptapDoc)
-      }
-      onChange={onChange}
-    />,
+    <AgentUiContext.Provider value={{ open: false, setOpen: () => {}, openSettings }}>
+      <Editor
+        content={
+          initial ??
+          ({
+            type: "doc",
+            content: [para("Uno"), para("Dos"), para("Tres")],
+          } as TiptapDoc)
+        }
+        onChange={onChange}
+      />
+    </AgentUiContext.Provider>,
   )
   const pm = await waitFor(() => container.querySelector<HTMLElement>(".ProseMirror")!)
   const view = (pm as HTMLElement & { editor: { view: EditorView } }).editor.view
@@ -314,7 +323,7 @@ describe("menú del ⋮⋮", () => {
       view.state.doc.child(0).content.content.map((n) => `${n.type.name}:${n.textContent}`)
 
     test("heading conserva su nivel", async () => {
-      aiReply.text = "Nuevo título"
+      mock.reply = "Nuevo título"
       const { view } = await setup({
         type: "doc",
         content: [
@@ -328,7 +337,7 @@ describe("menú del ⋮⋮", () => {
     })
 
     test("cita devuelve una cita", async () => {
-      aiReply.text = "> Citado"
+      mock.reply = "> Citado"
       const { view } = await setup({
         type: "doc",
         content: [{ type: "blockquote", content: [para("Cita")] }],
@@ -340,7 +349,7 @@ describe("menú del ⋮⋮", () => {
     })
 
     test("ítem + respuesta con dos puntos deja 2 ítems en la misma lista; ⌘Z de un paso", async () => {
-      aiReply.text = "- a\n- b"
+      mock.reply = "- a\n- b"
       const { view } = await setup({
         type: "doc",
         content: [
@@ -361,7 +370,7 @@ describe("menú del ⋮⋮", () => {
     })
 
     test("ítem numerado + texto plano deja 1 ítem de la misma lista", async () => {
-      aiReply.text = "Plano"
+      mock.reply = "Plano"
       const { view } = await setup({
         type: "doc",
         content: [{ type: "orderedList", content: [item("listItem", "x"), item("listItem", "y")] }],
@@ -373,7 +382,7 @@ describe("menú del ⋮⋮", () => {
     })
 
     test("to-do sigue siendo to-do", async () => {
-      aiReply.text = "- [ ] a\n- [ ] b"
+      mock.reply = "- [ ] a\n- [ ] b"
       const { view } = await setup({
         type: "doc",
         content: [
@@ -402,6 +411,55 @@ describe("menú del ⋮⋮", () => {
         "aria-disabled",
         "true",
       )
+    })
+
+    test("error de la llamada: mensaje y Reintentar repite la misma Habilidad", async () => {
+      mock.fail = true
+      const { view } = await setup()
+      const before = view.state.doc
+      await run(view, "Dos", /Acorta/)
+      await screen.findByText(/Failed to fetch/)
+      expect(view.state.doc.eq(before)).toBe(true)
+
+      mock.fail = false
+      fireEvent.click(screen.getByRole("button", { name: /Reintentar/ }))
+      fireEvent.click(await screen.findByRole("button", { name: /Aceptar/ }))
+      await waitFor(() => expect(view.state.doc.child(1).textContent).toBe("Dos corto"))
+    })
+
+    test("respuesta vacía: error y el documento no cambia", async () => {
+      mock.reply = "  "
+      const { view } = await setup()
+      const before = view.state.doc
+      await run(view, "Dos", /Acorta/)
+      await screen.findByText(/respuesta vacía/)
+      expect(screen.queryByRole("button", { name: /Aceptar/ })).toBeNull()
+      expect(view.state.doc.eq(before)).toBe(true)
+    })
+
+    test("el cerco de código de la respuesta se limpia", async () => {
+      mock.reply = "```\nDos corto\n```"
+      const { view } = await setup()
+      await run(view, "Dos", /Acorta/)
+      fireEvent.click(await screen.findByRole("button", { name: /Aceptar/ }))
+      await waitFor(() => expect(view.state.doc.child(1).textContent).toBe("Dos corto"))
+    })
+
+    test("un cerco sin contenido cuenta como respuesta vacía", async () => {
+      mock.reply = "```\n```"
+      const { view } = await setup()
+      await run(view, "Dos", /Acorta/)
+      await screen.findByText(/respuesta vacía/)
+    })
+
+    test("sin Proveedor: mensaje y botón que abre Ajustes", async () => {
+      localStorage.clear()
+      const openSettings = vi.fn()
+      const { view } = await setup(undefined, openSettings)
+      await run(view, "Dos", /Acorta/)
+      await screen.findByText(/Configurá un Proveedor/)
+      fireEvent.click(screen.getByRole("button", { name: /Abrir Ajustes/ }))
+      expect(openSettings).toHaveBeenCalled()
     })
 
     test("editar el documento con la propuesta abierta cierra la barra", async () => {

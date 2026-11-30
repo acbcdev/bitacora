@@ -24,9 +24,23 @@ export const EDIT_SKILLS = [
 ] as const
 
 // ponytail: sin streaming, una generación completa. Sumarlo si la espera molesta.
+export class NoProviderError extends Error {
+  constructor() {
+    super("Configurá un Proveedor para usar la IA")
+  }
+}
+
+// Algunos modelos locales envuelven la respuesta en ``` aunque se les pida que no.
+const unfence = (t: string) =>
+  t
+    .trim()
+    .replace(/^```[^\n]*\n?/, "")
+    .replace(/\n?```$/, "")
+    .trim()
+
 export async function runEditSkill(skill: number, text: string, abortSignal: AbortSignal) {
   const active = resolveActive(parseAgentSettings(localStorage.getItem(PROVIDER_KEY)))
-  if (!active) throw new Error("Configurá un Proveedor para usar la IA")
+  if (!active) throw new NoProviderError()
   const model = await createModel(active.provider, active.modelId)
   // El SDK baja recién acá, no con el bundle principal.
   const { generateText } = await import("ai")
@@ -36,8 +50,9 @@ export async function runEditSkill(skill: number, text: string, abortSignal: Abo
     prompt: text,
     abortSignal,
   })
-  if (!out.trim()) throw new Error("La IA devolvió una respuesta vacía")
-  return out.trim()
+  const clean = unfence(out)
+  if (!clean) throw new Error("La IA devolvió una respuesta vacía")
+  return clean
 }
 
 // Diff por palabras (LCS). ponytail: O(n·m) alcanza para un bloque; ignora marcas inline.
