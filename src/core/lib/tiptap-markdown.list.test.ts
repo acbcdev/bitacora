@@ -36,3 +36,16 @@ test("taskList serializa como checklist GFM", () => {
   })
   expect(md).toBe("- [x] Hecho\n- [ ] Pendiente")
 })
+
+test("to-do: `- [ ]`/`- [x]` vuelve a taskList (ida y vuelta)", () => {
+  const md = "- [ ] a\n- [x] b"
+  const doc = markdownToDoc(md)
+  expect(doc.content?.[0]).toMatchObject({
+    type: "taskList",
+    content: [
+      { type: "taskItem", attrs: { checked: false } },
+      { type: "taskItem", attrs: { checked: true } },
+    ],
+  })
+  expect(docToMarkdown(doc)).toBe(md)
+})

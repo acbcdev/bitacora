@@ -250,6 +250,8 @@ const CALLOUT_RE = new RegExp(`^\\[!(${CALLOUT_KINDS.join("|")})\\]\\s*$`, "i")
 const SAFE_SRC_RE = /^(?:https?:|data:image\/|[^:]*$)/i
 const IMAGE_RE = /^!\[([^\]]*)\]\((\S+?)(?: "w=(\d+)")?\)\s*$/
 const BULLET_RE = /^[-*]\s+/
+// To-do: lo que emite block() para taskItem (`- [ ] `/`- [x] `); va antes que BULLET_RE.
+const TASK_RE = /^[-*]\s+\[[ xX]\]\s+/
 const ORDERED_RE = /^\d+\.\s+/
 // Ecuación bloque: abre una línea que empieza con `$$`; cierra la primera línea (la misma u otra)
 // que termina en `$$` — LaTeX multilínea del export, o `$$`/`$$` en líneas propias como pega
@@ -307,6 +309,7 @@ function listItems(lines: string[], start: number, itemRe: RegExp): [Node[], num
   const items: Node[] = []
   let i = start
   while (i < lines.length && itemRe.test(lines[i])) {
+    const head = lines[i]
     const content = [{ type: "paragraph", content: parseInline(lines[i].replace(itemRe, "")) }]
     i++
     // Líneas de continuación indentadas (paste de ChatGPT/Claude: `1. ítem` + `   más texto`)
@@ -329,7 +332,11 @@ function listItems(lines: string[], start: number, itemRe: RegExp): [Node[], num
       })
       i++
     }
-    items.push({ type: "listItem", content })
+    items.push(
+      itemRe === TASK_RE
+        ? { type: "taskItem", attrs: { checked: /\[[xX]\]/.test(head) }, content }
+        : { type: "listItem", content },
+    )
   }
   return [items, i]
 }
@@ -427,6 +434,13 @@ function parseBlocks(text: string): Node[] {
             }
           : { type: "blockquote", content: parseBlocks(quoteLines.join("\n")) },
       )
+      continue
+    }
+
+    if (TASK_RE.test(line)) {
+      const [items, next] = listItems(lines, i, TASK_RE)
+      result.push({ type: "taskList", content: items })
+      i = next
       continue
     }
 
