@@ -4,6 +4,7 @@ import { undo } from "@tiptap/pm/history"
 import { MockLanguageModelV4 } from "ai/test"
 import type { EditorView } from "@tiptap/pm/view"
 import { Editor } from "@/core/components/editor"
+import { runAiEdit } from "@/core/components/ai-edit"
 import { blockLabel } from "@/core/components/block-controls"
 import type { TiptapDoc } from "@/core/types/database"
 import { AgentUiContext } from "@/agent/agent-ui"
@@ -563,6 +564,44 @@ describe("menú del ⋮⋮", () => {
       await screen.findByText(/Configurá un Proveedor/)
       fireEvent.click(screen.getByRole("button", { name: /Abrir Ajustes/ }))
       expect(openSettings).toHaveBeenCalled()
+    })
+
+    test("aceptar valida contra el doc vivo: texto cambiado = error y no aplica", async () => {
+      const { view } = await setup()
+      await run(view, "Dos", /Acorta/)
+      await screen.findByRole("button", { name: /Aceptar/ })
+      // Cambia el texto del target sin cerrar la barra (meta del plugin con su mismo estado).
+      const ai = (view.state as unknown as Record<string, unknown>)["aiEdit$"]
+      view.dispatch(view.state.tr.insertText("X", 7).setMeta("aiEdit$", { set: ai }))
+      fireEvent.click(await screen.findByRole("button", { name: /Aceptar/ }))
+      await screen.findByText(/El texto cambió/)
+      expect(view.state.doc.child(1).textContent).toBe("DXos")
+    })
+
+    test("Esc con el foco fuera del editor (Ajustes) no descarta la barra de error", async () => {
+      localStorage.clear()
+      const { view } = await setup()
+      await run(view, "Dos", /Acorta/)
+      await screen.findByText(/Configurá un Proveedor/)
+      const out = document.body.appendChild(document.createElement("input"))
+      out.focus()
+      fireEvent.keyDown(out, { key: "Escape" })
+      expect(screen.getByText(/Configurá un Proveedor/)).toBeInTheDocument()
+      out.remove()
+    })
+
+    test("contenedor e hijo seleccionados: se reescribe solo el externo", async () => {
+      mock.reply = "X"
+      const { view } = await setup({
+        type: "doc",
+        content: [{ type: "blockquote", content: [para("A"), para("B")] }],
+      } as TiptapDoc)
+      const editor = (view.dom as HTMLElement & { editor: Parameters<typeof runAiEdit>[0] }).editor
+      view.dispatch(view.state.tr.setMeta("flush", true))
+      await settle()
+      runAiEdit(editor, [0, 4], 2)
+      fireEvent.click(await screen.findByRole("button", { name: /Aceptar/ }))
+      await waitFor(() => expect(view.state.doc.child(0).textContent).toBe("XB"))
     })
 
     test("editar el documento con la propuesta abierta cierra la barra", async () => {

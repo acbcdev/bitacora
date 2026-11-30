@@ -25,9 +25,6 @@ import {
   SigmaIcon,
   SparklesIcon,
   WandSparklesIcon,
-  CircleCheckIcon,
-  LanguagesIcon,
-  ScissorsIcon,
   Trash2Icon,
   TypeIcon,
 } from "lucide-react"
@@ -46,6 +43,7 @@ import {
 import { preventFocus } from "@/core/components/prevent-focus"
 import { toast } from "sonner"
 import { docToMarkdown, NODE } from "@/core/lib/tiptap-markdown"
+import { EDIT_SKILLS } from "@/core/agent/edit-skill"
 import { useAiEdit } from "@/core/components/ai-edit"
 import { editEmptyMath } from "@/core/components/ecuacion"
 
@@ -812,12 +810,6 @@ async function copyMarkdown(editor: Editor, t: BlockTarget) {
 // hover (fija su target al abrir). Los
 // handlers capturan t en render y validan contra el doc vivo (un undo/edición externa
 // puede borrar el bloque entre apertura y click).
-const AI_SKILLS = [
-  { label: "Mejora la redacción", Icon: WandSparklesIcon },
-  { label: "Revisa", Icon: CircleCheckIcon },
-  { label: "Acorta", Icon: ScissorsIcon },
-  { label: "Traduce al inglés", Icon: LanguagesIcon },
-]
 const AI_EDITABLE = new Set(["paragraph", "heading", "blockquote", "listItem", "taskItem"])
 
 function blockMenu(
@@ -826,7 +818,9 @@ function blockMenu(
   runAi: (positions: number[], skill: number) => void,
   sel: BlockTarget[] = [],
 ): ReactNode {
-  const stale = () => !t.node.eq(editor.state.doc.nodeAt(t.pos) ?? ({} as Node))
+  const staleAny = (bs: BlockTarget[]) =>
+    bs.some((b) => !b.node.eq(editor.state.doc.nodeAt(b.pos) ?? ({} as Node)))
+  const stale = () => staleAny([t])
   const multi = sel.length > 1
   // El set del multi-select puede estar en cualquier orden; el diff y el tr van en orden de doc.
   const blocks = multi ? sel.toSorted((a, b) => a.pos - b.pos) : [t]
@@ -885,12 +879,11 @@ function blockMenu(
           <WandSparklesIcon className={itemIcon} /> Habilidades
         </DropdownMenuSubTrigger>
         <DropdownMenuSubContent className="min-w-48">
-          {AI_SKILLS.map(({ label: skill, Icon }, i) => (
+          {EDIT_SKILLS.map(({ label: skill, Icon }, i) => (
             <DropdownMenuItem
               key={skill}
               onSelect={() => {
-                if (blocks.some((b) => !b.node.eq(editor.state.doc.nodeAt(b.pos) ?? ({} as Node))))
-                  return
+                if (staleAny(blocks)) return
                 runAi(
                   blocks.map((b) => b.pos),
                   i,

@@ -20,6 +20,7 @@ type AiState = {
   // Bloques objetivo en orden de doc; from/to = texto que se reescribe, en coords del doc.
   targets: Array<{ pos: number; from: number; to: number }>
   skill: number
+  texts: string[] // lo que se envió a la IA, para validar al aceptar
   inline?: boolean // selección dentro del bloque (burbuja): resalte en línea, no bloque teñido
   phase: "loading" | "preview" | "error"
   results?: string[] // uno por bloque
@@ -146,6 +147,16 @@ export function useAiEdit(editor: Editor) {
     // ticket 08: en una selección, las marcas DENTRO del rango (negrita, itálica…) se pierden
     // igual; el resto del bloque conserva las suyas.
     const { tr, doc, schema } = editor.state
+    // Validado contra el doc vivo: si el texto ya no es el que se envió, error y no se cierra.
+    if (
+      s.targets.some((t, i) => !doc.nodeAt(t.pos) || doc.textBetween(t.from, t.to) !== s.texts[i])
+    )
+      return setState(editor, {
+        ...s,
+        phase: "error",
+        error: "El texto cambió mientras la IA trabajaba",
+        noProvider: false,
+      })
     // De atrás hacia adelante: las posiciones anteriores siguen valiendo.
     for (let i = s.targets.length - 1; i >= 0; i--) {
       const { pos, from, to } = s.targets[i]
@@ -159,7 +170,16 @@ export function useAiEdit(editor: Editor) {
 
   // Sin `range` reescribe los bloques enteros; con `range` (burbuja) solo esa selección del bloque.
   const run: Run = (positions, skill, range) => {
-    const targets = positions.map((pos) => {
+    // Contenedor e hijo a la vez: queda el más externo (el hijo ya viaja dentro del contenedor).
+    let end = -1
+    const outer = positions
+      .toSorted((a, b) => a - b)
+      .filter((pos) => {
+        if (pos < end) return false
+        end = pos + (editor.state.doc.nodeAt(pos)?.nodeSize ?? 0)
+        return true
+      })
+    const targets = outer.map((pos) => {
       const node = editor.state.doc.nodeAt(pos)
       // Cita e ítems no son textblock: el texto a reescribir es el de su primer párrafo.
       const tb = node?.isTextblock ? node : node?.firstChild
@@ -168,15 +188,12 @@ export function useAiEdit(editor: Editor) {
       return { pos, from: range?.from ?? start, to: range?.to ?? start + tb.content.size }
     })
     if (!targets.length || targets.some((t) => !t)) return
-    const base = {
-      targets: targets as NonNullable<(typeof targets)[number]>[],
-      inline: !!range,
-      skill,
-    }
+    const ts = targets as NonNullable<(typeof targets)[number]>[]
+    const texts = ts.map((t) => editor.state.doc.textBetween(t.from, t.to))
+    const base = { targets: ts, texts, inline: !!range, skill }
     abort.current?.abort()
     const ctl = (abort.current = new AbortController())
     setState(editor, { ...base, phase: "loading" })
-    const texts = base.targets.map((t) => editor.state.doc.textBetween(t.from, t.to))
     runEditSkill(skill, texts, ctl.signal).then(
       (results) => !ctl.signal.aborted && setState(editor, { ...base, phase: "preview", results }),
       (e: Error) =>
@@ -275,6 +292,16 @@ export function useAiEdit(editor: Editor) {
     const onKey = (e: KeyboardEvent) => {
       const s = key.getState(editor.state)
       if (!s || (e.key !== "Escape" && !(e.key === "Enter" && s.phase === "preview"))) return
+      // Foco fuera del editor (p. ej. Ajustes abierto desde la barra): la tecla no es nuestra.
+      // Sí lo es con foco en body, en el editor/barra o en un dialog que contiene al editor (Repaso).
+      const a = document.activeElement
+      if (
+        a &&
+        a !== document.body &&
+        !editor.view.dom.contains(a) &&
+        !a.closest("[role=dialog]")?.contains(editor.view.dom)
+      )
+        return
       e.stopPropagation()
       e.preventDefault()
       if (e.key === "Escape") ctl.current.discard()

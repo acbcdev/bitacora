@@ -493,7 +493,6 @@ export function FormatBubbleMenu({ editor }: { editor: Editor }) {
         data-testid="bubble-menu"
         className="flex items-center gap-0.5 rounded-pill border border-border bg-popover p-1 shadow-md"
       >
-        {/* PROTOTYPE (prototype/editar-con-ia): Habilidades sobre el texto seleccionado. */}
         <Popover
           open={skillsOpen}
           onOpenChange={(o) => {

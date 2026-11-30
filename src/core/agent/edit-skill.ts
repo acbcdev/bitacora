@@ -1,3 +1,4 @@
+import { CircleCheckIcon, LanguagesIcon, ScissorsIcon, WandSparklesIcon } from "lucide-react"
 import { createModel, parseAgentSettings, PROVIDER_KEY, resolveActive } from "@/core/agent/provider"
 
 // Habilidades inline (Acción AI): un preset = un prompt de sistema fijo, una sola llamada sin tools
@@ -7,23 +8,22 @@ const RULE =
 export const EDIT_SKILLS = [
   {
     label: "Mejora la redacción",
-
+    Icon: WandSparklesIcon,
     task: "Mejorá la redacción del texto: más claro y fluido, sin cambiar el sentido.",
   },
   {
     label: "Revisa",
-
+    Icon: CircleCheckIcon,
     task: "Corregí ortografía y gramática del texto sin cambiar nada más.",
   },
-  { label: "Acorta", task: "Acortá el texto conservando la idea." },
+  { label: "Acorta", Icon: ScissorsIcon, task: "Acortá el texto conservando la idea." },
   {
     label: "Traduce al inglés",
-
+    Icon: LanguagesIcon,
     task: "Traducí el texto al inglés.",
   },
 ] as const
 
-// ponytail: sin streaming, una generación completa. Sumarlo si la espera molesta.
 export class NoProviderError extends Error {
   constructor() {
     super("Configurá un Proveedor para usar la IA")
@@ -43,6 +43,7 @@ const unfence = (t: string) =>
 const SEP = "\n=====\n"
 
 // Devuelve un resultado por texto de entrada.
+// ponytail: sin streaming, una generación completa. Sumarlo si la espera molesta.
 export async function runEditSkill(skill: number, texts: string[], abortSignal: AbortSignal) {
   const active = resolveActive(parseAgentSettings(localStorage.getItem(PROVIDER_KEY)))
   if (!active) throw new NoProviderError()
