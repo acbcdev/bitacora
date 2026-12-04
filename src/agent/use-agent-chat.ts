@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from "react"
 import { setStored, useStored } from "@/core/lib/hooks/use-stored"
-import { parseChats, upsertChat, type Meter } from "@/core/agent/chats"
+import { CHATS_KEY, parseChats, upsertChat, type Meter } from "@/core/agent/chats"
 import type { ModelMessage } from "ai"
 import { useQueryClient } from "@tanstack/react-query"
 import { store } from "@/core/store"
@@ -17,7 +17,6 @@ import type { AgentTool } from "@/core/agent/tool"
 import { agentTools } from "@/agent/tools"
 import { useSkills } from "@/agent/use-skills"
 
-export const CHATS_KEY = "agent.chats"
 const NO_LIVE = { text: "", reasoning: "" }
 
 // Cliente fino del núcleo: guarda el hilo (los mensajes persisten en localStorage como Chat;

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type RefObject } from "react"
 import { Link } from "react-router-dom"
-import { Bot, House, LayoutList, PanelLeft, Plus, Search } from "lucide-react"
+import { Bot, House, LayoutList, Menu, Plus, Search } from "lucide-react"
 import { cn } from "@/core/lib/utils"
 import { useSnapshot } from "@/core/lib/snapshot"
 import { dailyCompliance } from "@/core/store/derive"
@@ -78,16 +78,13 @@ export function MobileBar({
         stuck ? "border-border" : "border-transparent",
       )}
     >
-      <SidebarTrigger className="size-11 shrink-0" aria-label="Abrir menú">
-        <PanelLeft className="size-5" />
-      </SidebarTrigger>
       {/* Slot para acciones de la pantalla (ej. la pastilla de notas del Notebook, por portal). */}
       {!home && <div id="mobile-bar-slot" className="ml-auto flex min-w-0 items-center" />}
       {home && (
         <>
           <span
             key={section}
-            className="animate-in text-xl font-semibold tracking-tight duration-150 ease-out fade-in"
+            className="animate-in pl-2 text-xl font-semibold tracking-tight duration-150 ease-out fade-in"
           >
             {TITLE[section]}
           </span>
@@ -136,7 +133,7 @@ export function MobileBar({
 }
 
 const DOCK_ITEM =
-  "flex h-12 cursor-pointer items-center gap-2 rounded-pill px-4 text-sm font-medium text-muted-foreground transition-[color,background-color,scale] duration-150 ease-out active:scale-95"
+  "flex h-12 cursor-pointer items-center gap-2 rounded-pill px-3 text-sm font-medium text-muted-foreground transition-[color,background-color,scale] duration-150 ease-out active:scale-95"
 
 export function MobileDock({
   scroller,
@@ -155,6 +152,13 @@ export function MobileDock({
       aria-label="Navegación"
       className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-1/2 z-30 flex -translate-x-1/2 items-center gap-1 rounded-pill bg-hero/90 p-1 shadow-hero ring-1 ring-border backdrop-blur in-data-[editing]:hidden md:hidden"
     >
+      {/* El menú vive en el dock y no arriba-izq: es la esquina más lejos del pulgar. */}
+      <SidebarTrigger
+        className={cn(DOCK_ITEM, "size-12 justify-center px-0 [&_svg]:size-5")}
+        aria-label="Abrir menú"
+      >
+        <Menu />
+      </SidebarTrigger>
       <Link
         to="/"
         aria-current={home ? "page" : undefined}

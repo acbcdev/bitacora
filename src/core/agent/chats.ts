@@ -16,6 +16,7 @@ export type Chat = {
   meter?: Meter
 }
 
+export const CHATS_KEY = "agent.chats"
 export const MAX_CHATS = 20
 export const MAX_RESULT = 2000
 

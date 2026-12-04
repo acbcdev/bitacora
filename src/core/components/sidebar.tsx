@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import {
   Check,
+  MessageSquare,
   ChevronRight,
   ChevronsUpDown,
   HardDrive,
@@ -15,10 +16,12 @@ import {
   Search,
   Sun,
 } from "lucide-react"
-import { NavLink, useLocation } from "react-router-dom"
+import { NavLink, useLocation, useNavigate } from "react-router-dom"
 import { SidebarGroupSkeleton } from "@/core/components/skeletons"
 import { readSample, saveSample } from "@/core/lib/sample"
 import { store } from "@/core/store"
+import { CHATS_KEY, chatTitle, parseChats } from "@/core/agent/chats"
+import { useStored } from "@/core/lib/hooks/use-stored"
 import { NotebookIcon } from "@/notebooks/notebook-icon"
 import { MiniTimer } from "@/habits/mini-timer"
 import { toggleNotebookDone, useUpdateNotebook } from "@/notebooks/notebooks.api"
@@ -26,6 +29,7 @@ import { togglePinnedNotebook, usePinnedNotebookIds } from "@/notebooks/pinned-n
 import { Button } from "@/core/ui/button"
 import { Kbd } from "@/core/ui/kbd"
 import { mod } from "@/core/lib/utils"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/core/ui/tooltip"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/core/ui/collapsible"
 import {
   DropdownMenu,
@@ -46,7 +50,9 @@ import {
   SidebarMenuItem,
   Sidebar as SidebarRoot,
   SidebarTrigger,
+  useSidebar,
 } from "@/core/ui/sidebar"
+import { MobileDrawer } from "@/core/components/mobile-drawer"
 import type { Notebook } from "@/core/types/database"
 import { sidebarNotebookGroups } from "./sidebar-groups"
 
@@ -107,6 +113,18 @@ export function Sidebar({
   const [fijadoOpen, setFijadoOpen] = useState(sample.pinned.open)
   const [activosOpen, setActivosOpen] = useState(sample.active.open)
   const [recientesOpen, setRecientesOpen] = useState(sample.recent.open)
+  const [chatsOpen, setChatsOpen] = useState(true)
+  const navigate = useNavigate()
+  const rawChats = useStored(CHATS_KEY)
+  // Solo chats con mensajes (un chat vacío no tiene título), los más recientes primero.
+  const chats = useMemo(
+    () =>
+      parseChats(rawChats)
+        .filter((c) => c.messages.length > 0)
+        .toSorted((a, b) => b.updatedAt - a.updatedAt)
+        .slice(0, 5),
+    [rawChats],
+  )
   // Filas y abierto/cerrado de cada grupo (sample.ts): el skeleton dibuja lo que el usuario dejó.
   useEffect(() => {
     if (loading) return
@@ -122,6 +140,20 @@ export function Sidebar({
   const local = store.mode === "local"
   const ThemeIcon = dark ? Sun : Moon
   const themeLabel = dark ? "Tema claro" : "Tema oscuro"
+  const { isMobile } = useSidebar()
+
+  // Mobile: drawer propio (filas de 2 líneas, cuenta + Ajustes al pie). Desktop: el de abajo.
+  if (isMobile)
+    return (
+      <MobileDrawer
+        notebooks={notebooks}
+        email={email}
+        dark={dark}
+        onToggleTheme={onToggleTheme}
+        onLogout={onLogout}
+        onSettings={onSettings}
+      />
+    )
 
   return (
     <SidebarRoot collapsible="offcanvas">
@@ -158,6 +190,15 @@ export function Sidebar({
                 </Kbd>
               </SidebarMenuButton>
             </SidebarMenuItem>
+            <SidebarMenuItem>
+              <SidebarMenuButton
+                className={ROW}
+                onClick={() => navigate(`/chat/${crypto.randomUUID()}`)}
+              >
+                <MessageSquare />
+                <span>Chat</span>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
           </SidebarMenu>
         </SidebarGroup>
         {/* `min-h-0` para que este bloque sea el que se achica y scrollea: sin eso el footer
@@ -192,6 +233,19 @@ export function Sidebar({
                 open={recientesOpen}
                 onOpenChange={setRecientesOpen}
               />
+              {chats.length > 0 && (
+                <SidebarSection label="Chats" open={chatsOpen} onOpenChange={setChatsOpen}>
+                  {chats.map((c) => (
+                    <SidebarMenuItem key={c.id}>
+                      <SidebarMenuButton asChild className={`${ROW} ${ACTIVE} transition-none`}>
+                        <NavLink to={`/chat/${c.id}`}>
+                          <span>{chatTitle(c.messages)}</span>
+                        </NavLink>
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
+                  ))}
+                </SidebarSection>
+              )}
             </>
           )}
         </div>
@@ -206,51 +260,89 @@ export function Sidebar({
       )}
 
       <SidebarFooter className="border-t p-2">
-        <SidebarMenu>
-          <SidebarMenuItem>
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                {/* rounded-lg y no pill: a 48px de alto el full se veía apretado contra el avatar. */}
-                <SidebarMenuButton size="lg" className="gap-2.5 rounded-lg px-2.5">
-                  {/* Modo local: el "email" es el placeholder "local", así que en vez de una "L"
+        <div className="flex items-center gap-1">
+          <SidebarMenu className="min-w-0 flex-1">
+            <SidebarMenuItem>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  {/* rounded-lg y no pill: a 48px de alto el full se veía apretado contra el avatar. */}
+                  <SidebarMenuButton size="lg" className="gap-2.5 rounded-lg px-2.5">
+                    {/* Modo local: el "email" es el placeholder "local", así que en vez de una "L"
                       sin sentido se dice dónde viven los datos. */}
-                  <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-sidebar-accent text-xs font-medium uppercase">
-                    {local ? <HardDrive className="size-4" /> : email.charAt(0)}
-                  </span>
-                  {local ? (
-                    <span className="grid leading-tight">
-                      <span className="truncate">Modo local</span>
-                      <span className="truncate text-xs text-muted-foreground">
-                        Solo en este navegador
-                      </span>
+                    <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-sidebar-accent text-xs font-medium uppercase">
+                      {local ? <HardDrive className="size-4" /> : email.charAt(0)}
                     </span>
-                  ) : (
-                    <span className="truncate">{email}</span>
-                  )}
-                  <ChevronsUpDown className="ml-auto" />
-                </SidebarMenuButton>
-              </DropdownMenuTrigger>
-              {/* Se abre hacia arriba/al lado según el lado libre: al pie del sidebar no hay espacio abajo. */}
-              <DropdownMenuContent side="top" align="start" sideOffset={8} className="w-56">
-                <DropdownMenuItem onClick={onToggleTheme}>
-                  <ThemeIcon />
-                  {themeLabel}
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={onSettings}>
-                  <SettingsIcon />
-                  Ajustes
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem onClick={onLogout}>
-                  <LogOut />
-                  Salir
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </SidebarMenuItem>
-        </SidebarMenu>
+                    {local ? (
+                      <span className="grid leading-tight">
+                        <span className="truncate">Modo local</span>
+                        <span className="truncate text-xs text-muted-foreground">
+                          Solo en este navegador
+                        </span>
+                      </span>
+                    ) : (
+                      <span className="truncate">{email}</span>
+                    )}
+                    <ChevronsUpDown className="ml-auto" />
+                  </SidebarMenuButton>
+                </DropdownMenuTrigger>
+                {/* Se abre hacia arriba/al lado según el lado libre: al pie del sidebar no hay espacio abajo. */}
+                <DropdownMenuContent side="top" align="start" sideOffset={8} className="w-56">
+                  <DropdownMenuItem onClick={onToggleTheme}>
+                    <ThemeIcon />
+                    {themeLabel}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={onSettings}>
+                    <SettingsIcon />
+                    Ajustes
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onClick={onLogout}>
+                    <LogOut />
+                    Salir
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </SidebarMenuItem>
+          </SidebarMenu>
+          <DockButton label="Ajustes" kbd={mod(",")} onClick={onSettings}>
+            <SettingsIcon />
+          </DockButton>
+        </div>
       </SidebarFooter>
     </SidebarRoot>
+  )
+}
+
+// Botón de icono del footer con tooltip.
+function DockButton({
+  label,
+  kbd,
+  onClick,
+  children,
+}: {
+  label: string
+  kbd?: string
+  onClick?: () => void
+  children: React.ReactNode
+}) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label={label}
+          className="text-muted-foreground aria-[current=page]:bg-sidebar-accent aria-[current=page]:text-foreground [&_svg]:size-4"
+          onClick={onClick}
+        >
+          {children}
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent side="top">
+        {label}
+        {kbd && <Kbd className="ml-2">{kbd}</Kbd>}
+      </TooltipContent>
+    </Tooltip>
   )
 }
 
@@ -272,6 +364,27 @@ function NotebookGroup({
   if (notebooks.length === 0) return null
 
   return (
+    <SidebarSection label={label} open={open} onOpenChange={onOpenChange}>
+      {notebooks.map((c) => (
+        <NotebookMenuItem key={c.id} notebook={c} pinned={pinned} />
+      ))}
+    </SidebarSection>
+  )
+}
+
+// Shell colapsable de un grupo del sidebar (Fijado/Activos/Recientes/Chats).
+function SidebarSection({
+  label,
+  open,
+  onOpenChange,
+  children,
+}: {
+  label: string
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  children: React.ReactNode
+}) {
+  return (
     <SidebarGroup className="pb-0">
       <Collapsible open={open} onOpenChange={onOpenChange}>
         <CollapsibleTrigger asChild>
@@ -292,11 +405,7 @@ function NotebookGroup({
         </CollapsibleTrigger>
         <CollapsibleContent>
           <SidebarGroupContent>
-            <SidebarMenu>
-              {notebooks.map((c) => (
-                <NotebookMenuItem key={c.id} notebook={c} pinned={pinned} />
-              ))}
-            </SidebarMenu>
+            <SidebarMenu>{children}</SidebarMenu>
           </SidebarGroupContent>
         </CollapsibleContent>
       </Collapsible>
