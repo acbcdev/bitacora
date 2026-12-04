@@ -105,7 +105,7 @@ export function HabitTiles() {
           <button
             type="button"
             onClick={() => setOpen("list")}
-            className="group flex cursor-pointer items-baseline gap-3 rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+            className="group flex cursor-pointer items-baseline gap-3 rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring/50 max-md:flex-col max-md:items-start max-md:gap-0.5"
           >
             Hábitos
             {/* `met` es por PERÍODO, no por día (ADR 0009): un `3 por semana` cuenta como cumplido
@@ -118,7 +118,7 @@ export function HabitTiles() {
           </button>
         </h2>
 
-        <div className="ml-auto flex items-center gap-3">
+        <div className="ml-auto flex items-center gap-3 max-md:gap-2">
           {entries.length > 0 && (
             <>
               <ViewPill
@@ -129,12 +129,12 @@ export function HabitTiles() {
               />
               <Button
                 variant="secondary"
-                className="max-md:size-8 max-md:p-0"
+                className="max-md:h-10 max-md:px-4"
                 aria-label="Ver todos los hábitos"
                 onClick={() => setOpen("list")}
               >
                 <Settings2 />
-                <span className="max-md:hidden">Todos</span>
+                Todos
               </Button>
             </>
           )}
@@ -142,10 +142,10 @@ export function HabitTiles() {
             variant="secondary"
             onClick={() => setOpen("new")}
             aria-label="Nuevo hábito"
-            className="max-md:size-8 max-md:p-0"
+            className="max-md:h-10 max-md:px-4"
           >
             <Plus />
-            <span className="max-md:hidden">Nuevo</span>
+            Nuevo
           </Button>
         </div>
       </div>

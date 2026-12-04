@@ -71,7 +71,7 @@ export function NotebookToolbar({
 }) {
   return (
     <div className="mb-5 flex items-center gap-2 max-md:flex-wrap">
-      <label className="chip group flex min-w-0 flex-1 items-center gap-2 max-md:basis-full px-3 focus-within:ring-border-strong sm:w-60 sm:flex-none">
+      <label className="chip group flex min-w-0 flex-1 items-center gap-2 max-md:h-10 max-md:basis-full px-3 focus-within:ring-border-strong sm:w-60 sm:flex-none">
         <Search className="size-3.5 shrink-0 text-muted-foreground" />
         <input
           ref={searchRef}
@@ -124,10 +124,10 @@ export function NotebookToolbar({
         variant="secondary"
         onClick={onNew}
         aria-label="Nuevo notebook"
-        className="max-md:ml-auto max-md:size-8 max-md:p-0"
+        className="max-md:ml-auto max-md:h-10 max-md:px-4"
       >
         <Plus />
-        <span className="max-md:hidden">Nuevo notebook</span>
+        Nuevo<span className="max-md:hidden"> notebook</span>
       </Button>
     </div>
   )
@@ -160,7 +160,7 @@ function FilterChip<T extends string>({
   return (
     <div
       className={cn(
-        "chip relative flex items-center pr-1 hover:ring-border-strong has-aria-expanded:ring-border-strong",
+        "chip relative flex items-center pr-1 max-md:h-10 hover:ring-border-strong has-aria-expanded:ring-border-strong",
         lead ? "pl-2.5" : "pl-1",
         dirty && "ring-border-strong",
       )}
@@ -171,7 +171,7 @@ function FilterChip<T extends string>({
         <SelectTrigger
           aria-label={name}
           title={name}
-          className="h-8 w-auto cursor-pointer gap-1.5 rounded-pill border-0 bg-transparent px-1.5 shadow-none dark:bg-transparent dark:hover:bg-transparent [&>svg:last-child]:hidden"
+          className="h-8 w-auto cursor-pointer gap-1.5 max-md:h-10 rounded-pill border-0 bg-transparent px-1.5 shadow-none dark:bg-transparent dark:hover:bg-transparent [&>svg:last-child]:hidden"
         >
           {/* Slot fijo: el dot (6px) y el icono (14px) ocupan lo mismo. */}
           {icon && (
