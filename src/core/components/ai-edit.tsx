@@ -150,7 +150,7 @@ function Bar({ s, accept, discard, retry, settings }: { s: AiState } & Actions) 
 const parse = (schema: Editor["schema"], md: string) =>
   schema.nodeFromJSON(markdownToDoc(md)).content
 // El slice de un rango trae sus envoltorios (un ítem sale como `- ítem`): el modelo ve lo mismo que el chat.
-const sliceMd = (state: EditorState, from: number, to: number) =>
+export const sliceMd = (state: EditorState, from: number, to: number) =>
   docToMarkdown({ type: "doc", content: state.doc.slice(from, to, true).content.toJSON() })
 // Fin del bloque de nivel superior que contiene `to`: ahí va el preview y la cita de Explica.
 const afterTop = (state: EditorState, to: number) => {

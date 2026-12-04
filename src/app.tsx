@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState } from "react"
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react"
 import { flushSync } from "react-dom"
 import { Navigate, Route, Routes, useLocation, useMatch, useNavigate } from "react-router-dom"
 import { useHotkeys } from "react-hotkeys-hook"
@@ -38,6 +38,7 @@ import { ErrorBoundary } from "@/core/components/error-boundary"
 import { Review } from "@/review/review"
 import { HabitsDialog } from "@/habits/habits-dialog"
 import { AgentUiContext } from "@/agent/agent-ui"
+import type { Picked } from "@/agent/attach-menu"
 import { AgentHost, AgentSidebar, ChatRoute } from "@/agent/agent-sidebar"
 
 // Code splitting por ruta: tiptap/lowlight (el grueso del bundle) solo baja al abrir un notebook/nota.
@@ -105,6 +106,14 @@ function Shell({ user }: { user: AuthUser }) {
   const [cheat, setCheat] = useState(false)
   const [settings, setSettings] = useState(false)
   const [agentOpen, setAgentOpen] = useState(false)
+  const [pending, setPending] = useState<Picked[]>([])
+  const [dialogHost, setDialogHostState] = useState(false)
+  const [inDialog, setInDialog] = useState(false)
+  // Identidad estable: NoteDialog lo usa como dep de un efecto con cleanup.
+  const setDialogHost = useCallback((on: boolean) => {
+    setDialogHostState(on)
+    if (!on) setInDialog(false)
+  }, [])
   const [habitsDialog, setHabitsDialog] = useState<"list" | "new" | null>(null)
   const scroller = useRef<HTMLElement>(null)
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem("bita-sb") === "1")
@@ -293,7 +302,24 @@ function Shell({ user }: { user: AuthUser }) {
     // icono de las pantallas cuelgan de acá.
     <TooltipProvider>
       <AgentUiContext.Provider
-        value={{ open: agentOpen, setOpen: setAgentOpen, openSettings: () => setSettings(true) }}
+        value={{
+          open: agentOpen,
+          setOpen: setAgentOpen,
+          openSettings: () => setSettings(true),
+          pending,
+          clearPending: () => setPending([]),
+          ask: (p) => {
+            setPending((l) => [...l, p])
+            // ponytail: en dialog el sidebar se cierra (el panel único se muda al dialog); al cerrar
+            // el dialog no se reabre solo — ⌘. lo recupera.
+            if (dialogHost) {
+              setAgentOpen(false)
+              setInDialog(true)
+            } else setAgentOpen(true)
+          },
+          setDialogHost,
+          inDialog,
+        }}
       >
         <SidebarProvider
           open={!collapsed}

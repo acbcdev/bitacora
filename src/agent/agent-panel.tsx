@@ -350,6 +350,14 @@ function Chat({
   )
   const skills = useSkills()
   const input = useRef<HTMLTextAreaElement>(null)
+  // "Preguntar a la IA" desde el editor: se consume una vez y enfoca el input.
+  const { pending, clearPending } = useAgentUi()
+  useEffect(() => {
+    if (!pending.length) return
+    setPicked((l) => pending.reduce(addPicked, l))
+    clearPending()
+    input.current?.focus()
+  }, [pending, clearPending])
   // Elegir un skill (menú o estado vacío) solo escribe `/nombre `: los argumentos van después.
   function fill(text: string) {
     setDraft(text)

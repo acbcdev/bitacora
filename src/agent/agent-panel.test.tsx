@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react"
 import { MemoryRouter } from "react-router-dom"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import AgentPanel from "@/agent/agent-panel"
-import { AgentUiContext } from "@/agent/agent-ui"
+import { AgentUiContext, noopAgentUi } from "@/agent/agent-ui"
 import { ChatMarkdown } from "@/agent/chat-markdown"
 import { saveAgentSettings } from "@/core/agent/provider"
 
@@ -13,7 +13,7 @@ test("sin Proveedor: empty state con CTA que abre Ajustes", () => {
   render(
     <QueryClientProvider client={new QueryClient()}>
       <MemoryRouter>
-        <AgentUiContext.Provider value={{ open: true, setOpen: () => {}, openSettings }}>
+        <AgentUiContext.Provider value={{ ...noopAgentUi, open: true, openSettings }}>
           <AgentPanel />
         </AgentUiContext.Provider>
       </MemoryRouter>

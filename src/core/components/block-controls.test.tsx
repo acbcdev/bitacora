@@ -7,7 +7,7 @@ import { Editor } from "@/core/components/editor"
 import { runAiEdit } from "@/core/components/ai-edit"
 import { blockLabel } from "@/core/components/block-controls"
 import type { TiptapDoc } from "@/core/types/database"
-import { AgentUiContext } from "@/agent/agent-ui"
+import { AgentUiContext, noopAgentUi } from "@/agent/agent-ui"
 
 // Contrato de bloques (.scratch/editor-notion-ux/spec.md, historia 6 / issue 05, v2):
 // - Handle + ⋮⋮ en el margen izquierdo del bloque hovered, todos los niveles.
@@ -77,10 +77,11 @@ const para = (text: string) => ({
   content: text ? [{ type: "text", text }] : undefined,
 })
 
+const ask = vi.fn()
 async function setup(initial?: TiptapDoc, openSettings = () => {}) {
   const onChange = vi.fn()
   const { container } = render(
-    <AgentUiContext.Provider value={{ open: false, setOpen: () => {}, openSettings }}>
+    <AgentUiContext.Provider value={{ ...noopAgentUi, openSettings, ask }}>
       <Editor
         content={
           initial ??
@@ -281,12 +282,21 @@ describe("menú del ⋮⋮", () => {
       fireEvent.click(await screen.findByRole("menuitem", { name: skill }))
     }
 
-    test("habilitado en párrafo; 'Preguntar a la IA' avisa que viene pronto", async () => {
+    test("habilitado en párrafo", async () => {
       const { view } = await setup()
       await openMenu(view, "Dos")
       const skills = await screen.findByRole("menuitem", { name: /Habilidades/ })
       expect(skills).not.toHaveAttribute("aria-disabled", "true")
-      expect(screen.getByText("Pronto")).toBeInTheDocument()
+    })
+
+    test("Preguntar a la IA: pide abrir el Agente con el bloque como adjunto", async () => {
+      const { view } = await setup()
+      await openMenu(view, "Dos")
+      fireEvent.click(await screen.findByRole("menuitem", { name: /Preguntar a la IA/ }))
+      expect(ask).toHaveBeenCalledTimes(1)
+      const [p] = ask.mock.calls[0]
+      expect(p.label).toBe("Bloque: «Dos»")
+      expect(p.attachment).toMatchObject({ kind: "text", tag: "bloque", body: "Dos" })
     })
 
     test("Explica: inserta una cita debajo y no toca el original", async () => {

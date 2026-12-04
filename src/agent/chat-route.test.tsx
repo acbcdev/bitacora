@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react"
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { AgentUiContext } from "@/agent/agent-ui"
+import { AgentUiContext, noopAgentUi } from "@/agent/agent-ui"
 import { AgentHost, AgentSidebar, ChatRoute } from "@/agent/agent-sidebar"
 import { saveAgentSettings } from "@/core/agent/provider"
 import { TooltipProvider } from "@/core/ui/tooltip"
@@ -50,7 +50,7 @@ function setup(path: string, chats: ReturnType<typeof chat>[]) {
     <QueryClientProvider client={new QueryClient()}>
       <TooltipProvider>
         <MemoryRouter initialEntries={[path]}>
-          <AgentUiContext.Provider value={{ open: true, setOpen, openSettings: () => {} }}>
+          <AgentUiContext.Provider value={{ ...noopAgentUi, open: true, setOpen }}>
             <App />
           </AgentUiContext.Provider>
         </MemoryRouter>

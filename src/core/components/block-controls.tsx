@@ -45,7 +45,8 @@ import { preventFocus } from "@/core/components/prevent-focus"
 import { toast } from "sonner"
 import { docToMarkdown, NODE } from "@/core/lib/tiptap-markdown"
 import { EDIT_SKILLS } from "@/core/agent/edit-skill"
-import { useAiEdit } from "@/core/components/ai-edit"
+import { sliceMd, useAiEdit } from "@/core/components/ai-edit"
+import type { Picked } from "@/agent/attach-menu"
 import { useAgentUi } from "@/agent/agent-ui"
 import { parseAgentSettings, PROVIDER_KEY, resolveActive } from "@/core/agent/provider"
 import { editEmptyMath } from "@/core/components/ecuacion"
@@ -346,7 +347,7 @@ export function BlockControls({
   const [line, setLine] = useState<DropLine | null>(null)
   const [menuOpen, setMenuOpen] = useState(false)
   const runAi = useAiEdit(editor)
-  const { openSettings } = useAgentUi()
+  const { openSettings, ask } = useAgentUi()
   const menuOpenRef = useRef(false)
   useEffect(() => {
     menuOpenRef.current = menuOpen
@@ -731,7 +732,7 @@ export function BlockControls({
               }}
             >
               {target.current
-                ? blockMenu(target.current, editor, runAi, openSettings, selRef.current)
+                ? blockMenu(target.current, editor, runAi, openSettings, ask, selRef.current)
                 : null}
             </DropdownMenuContent>
           </DropdownMenu>
@@ -816,6 +817,10 @@ async function copyMarkdown(editor: Editor, t: BlockTarget) {
 // hover (fija su target al abrir). Los
 // handlers capturan t en render y validan contra el doc vivo (un undo/edición externa
 // puede borrar el bloque entre apertura y click).
+const preview = (md: string) => {
+  const t = md.replace(/\s+/g, " ")
+  return t.length > 30 ? `${t.slice(0, 30)}…` : t
+}
 const AI_EDITABLE = new Set(["paragraph", "heading", "blockquote", "listItem", "taskItem"])
 
 function blockMenu(
@@ -823,6 +828,7 @@ function blockMenu(
   editor: Editor,
   runAi: (positions: number[], skill: number) => void,
   openSettings: () => void,
+  ask: (p: Picked) => void,
   sel: BlockTarget[] = [],
 ): ReactNode {
   const staleAny = (bs: BlockTarget[]) =>
@@ -916,9 +922,21 @@ function blockMenu(
             ))}
         </DropdownMenuSubContent>
       </DropdownMenuSub>
-      <DropdownMenuItem disabled className="whitespace-nowrap">
+      <DropdownMenuItem
+        className="whitespace-nowrap"
+        onSelect={() => {
+          if (staleAny(blocks)) return
+          // Un slice por bloque: un multi-select con huecos no arrastra los bloques no elegidos.
+          const body = blocks
+            .map((b) => sliceMd(editor.state, b.pos, b.pos + b.node.nodeSize).trim())
+            .join("\n\n")
+          ask({
+            label: multi ? `${blocks.length} bloques` : `Bloque: «${preview(t.node.textContent)}»`,
+            attachment: { kind: "text", tag: "bloque", attrs: {}, body },
+          })
+        }}
+      >
         <SparklesIcon className={itemIcon} /> Preguntar a la IA
-        <DropdownMenuShortcut>Pronto</DropdownMenuShortcut>
       </DropdownMenuItem>
     </>
   )

@@ -5,6 +5,8 @@ import { useNoteDraft } from "@/notes/notes.api"
 import { NoteBody } from "@/notes/note-body"
 import { NoteActions } from "@/notes/note-actions"
 import { Button } from "@/core/ui/button"
+import { AgentSlot } from "@/agent/agent-sidebar"
+import { useAgentUi } from "@/agent/agent-ui"
 import { Drialog, DrialogContent, DrialogTitle } from "@/core/ui/drialog"
 import { Kbd } from "@/core/ui/kbd"
 import { NotebookIcon } from "@/notebooks/notebook-icon"
@@ -45,6 +47,15 @@ export function NoteDialog({
   const [readyToMark, setReadyToMark] = useState(false)
   const [confirming, setConfirming] = useState(false)
   const scroller = useRef<HTMLDivElement>(null)
+
+  // "Preguntar a la IA" desde el editor: el modal deja inerte el sidebar del Agente, así que el
+  // panel (mismo hilo) se cuelga acá dentro mientras el dialog está abierto.
+  const { setDialogHost, inDialog } = useAgentUi()
+  useEffect(() => {
+    if (!open) return
+    setDialogHost(true)
+    return () => setDialogHost(false)
+  }, [open, setDialogHost])
 
   // Autosave, título y doc en vivo: el mismo borrador que la pantalla Nota (ADR 0021). `open`
   // hace que el hook guarde al cerrar, también en cierres programáticos (borrar, expandir).
@@ -97,63 +108,75 @@ export function NoteDialog({
         // (`[data-vaul-drawer-direction=bottom]`, especificidad 0,2,0) y le gana a una media query
         // pelada (0,1,0) — y twMerge no las ve en conflicto. Acá el alto es superficie de lectura:
         // hay que llegar al final para que el gate deje marcar leído, así que el 20% muerto molesta.
-        className="flex flex-col gap-0 overflow-hidden p-0 max-md:max-h-[95dvh]! md:h-[85vh] md:max-w-5xl"
+        className="flex gap-0 overflow-hidden p-0 max-md:max-h-[95dvh]! md:h-[85vh] md:max-w-5xl"
       >
-        {/* Sin X: cerrar es Esc o click afuera (swipe hacia abajo en mobile). Expand a la
+        <div className="flex min-w-0 flex-1 flex-col">
+          {/* Sin X: cerrar es Esc o click afuera (swipe hacia abajo en mobile). Expand a la
             izquierda, acciones a la derecha.
             Barra en flujo (no absolute) para que el scrollbar del contenido arranque debajo y no
             pase por encima de los botones. */}
-        <div className="flex shrink-0 items-center justify-between p-2">
-          <Button variant="ghost" size="icon-sm" aria-label="Abrir nota en foco" onClick={onExpand}>
-            <Maximize2 className="size-3.5" />
-          </Button>
-          <NoteActions
-            note={{ ...note, title: draft.title }}
-            content={draft.getDoc}
-            confirming={confirming}
-            onConfirmingChange={setConfirming}
-            onDeleted={onDeleted}
-          />
-        </div>
-
-        <div
-          ref={scroller}
-          tabIndex={-1}
-          className="min-h-0 flex-1 overflow-y-auto px-5 pt-4 pb-8 focus:outline-none sm:px-12 sm:pt-6 sm:pb-10"
-        >
-          <div className="mx-auto flex min-h-full max-w-2xl flex-col">
-            <p className="eyebrow mb-4 flex items-center gap-1.5">
-              <NotebookIcon icon={notebook?.icon ?? null} />
-              {notebook?.name ?? "Sin notebook"}
-              {/* Cuántas veces se leyó esta nota (filas en read_log): contexto de "¿ya la vi?" */}
-              <span className="mono-dim normal-case">
-                · {reads === 0 ? "sin repasos" : `${reads} ${reads === 1 ? "repaso" : "repasos"}`}
-              </span>
-            </p>
-            <NoteBody
-              draft={draft}
-              titleWrap={wrapTitle}
-              titleSize="text-5xl! leading-tight! font-semibold!"
+          <div className="flex shrink-0 items-center justify-between p-2">
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Abrir nota en foco"
+              onClick={onExpand}
+            >
+              <Maximize2 className="size-3.5" />
+            </Button>
+            <NoteActions
+              note={{ ...note, title: draft.title }}
+              content={draft.getDoc}
+              confirming={confirming}
+              onConfirmingChange={setConfirming}
+              onDeleted={onDeleted}
             />
-            <div className="mt-10 flex items-center justify-end gap-4 border-t pt-6 md:justify-between">
-              <span className="hidden text-xs text-muted-foreground md:block">
-                {marked ? (
-                  <>
-                    Listo — <Kbd>→</Kbd> para la siguiente
-                  </>
-                ) : (
-                  <>
-                    <Kbd>Enter</Kbd> marcar leído y pasar a la siguiente
-                  </>
-                )}
-              </span>
-              {/* ref: gate de Enter — el hotkey se arma cuando este botón es visible */}
-              <Button ref={setMarkReadBtn} size="lg" block disabled={marked} onClick={markRead}>
-                {marked ? "Leído" : "Leído y siguiente"}
-              </Button>
+          </div>
+
+          <div
+            ref={scroller}
+            tabIndex={-1}
+            className="min-h-0 flex-1 overflow-y-auto px-5 pt-4 pb-8 focus:outline-none sm:px-12 sm:pt-6 sm:pb-10"
+          >
+            <div className="mx-auto flex min-h-full max-w-2xl flex-col">
+              <p className="eyebrow mb-4 flex items-center gap-1.5">
+                <NotebookIcon icon={notebook?.icon ?? null} />
+                {notebook?.name ?? "Sin notebook"}
+                {/* Cuántas veces se leyó esta nota (filas en read_log): contexto de "¿ya la vi?" */}
+                <span className="mono-dim normal-case">
+                  · {reads === 0 ? "sin repasos" : `${reads} ${reads === 1 ? "repaso" : "repasos"}`}
+                </span>
+              </p>
+              <NoteBody
+                draft={draft}
+                titleWrap={wrapTitle}
+                titleSize="text-5xl! leading-tight! font-semibold!"
+              />
+              <div className="mt-10 flex items-center justify-end gap-4 border-t pt-6 md:justify-between">
+                <span className="hidden text-xs text-muted-foreground md:block">
+                  {marked ? (
+                    <>
+                      Listo — <Kbd>→</Kbd> para la siguiente
+                    </>
+                  ) : (
+                    <>
+                      <Kbd>Enter</Kbd> marcar leído y pasar a la siguiente
+                    </>
+                  )}
+                </span>
+                {/* ref: gate de Enter — el hotkey se arma cuando este botón es visible */}
+                <Button ref={setMarkReadBtn} size="lg" block disabled={marked} onClick={markRead}>
+                  {marked ? "Leído" : "Leído y siguiente"}
+                </Button>
+              </div>
             </div>
           </div>
         </div>
+        {inDialog && (
+          <aside aria-label="Agente" className="flex w-96 shrink-0 flex-col border-l max-md:hidden">
+            <AgentSlot dialog />
+          </aside>
+        )}
       </DrialogContent>
     </Drialog>
   )

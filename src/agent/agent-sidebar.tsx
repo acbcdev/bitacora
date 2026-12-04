@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useRef, useState } from "react"
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 import { useMatch } from "react-router-dom"
 import {
@@ -26,10 +26,10 @@ const host = document.createElement("div")
 host.className = "flex min-h-0 flex-1 flex-col"
 
 export function AgentHost() {
-  const { open } = useAgentUi()
+  const { open, inDialog } = useAgentUi()
   const inChat = useMatch("/chat/:id")
   const opened = useRef(false)
-  if (open || inChat) opened.current = true
+  if (open || inChat || inDialog) opened.current = true
   if (!opened.current) return null
   return createPortal(
     <Suspense fallback={null}>
@@ -39,12 +39,19 @@ export function AgentHost() {
   )
 }
 
-export function AgentSlot() {
-  const attach = useCallback((el: HTMLDivElement | null) => {
+export function AgentSlot({ dialog = false }: { dialog?: boolean }) {
+  const { inDialog } = useAgentUi()
+  const el = useRef<HTMLDivElement | null>(null)
+  const attach = useCallback((node: HTMLDivElement | null) => {
     // replaceChildren, no appendChild: en HMR el módulo crea un `host` nuevo y el viejo (vacío,
     // flex-1) se quedaba de hermano comiéndose media altura.
-    el?.replaceChildren(host)
+    el.current = node
+    node?.replaceChildren(host)
   }, [])
+  // Un slot que sigue montado (sidebar offcanvas) reclama el panel cuando el dialog lo devuelve.
+  useEffect(() => {
+    if (!dialog && !inDialog) el.current?.replaceChildren(host)
+  }, [dialog, inDialog])
   return <div ref={attach} className="flex min-h-0 flex-1 flex-col" />
 }
 
