@@ -15,7 +15,12 @@ export type AgentUi = {
   // Agente se muestra dentro del propio dialog (`inDialog`).
   setDialogHost: (on: boolean) => void
   inDialog: boolean
+  // Card flotante del Agente dentro del dialog: minimizada (queda el lanzador) y/o ampliada.
+  dialogUi: DialogUi
+  setDialogUi: (patch: Partial<DialogUi>) => void
 }
+
+export type DialogUi = { min: boolean; wide: boolean }
 
 export const noopAgentUi: AgentUi = {
   open: false,
@@ -26,6 +31,8 @@ export const noopAgentUi: AgentUi = {
   clearPending: () => {},
   setDialogHost: () => {},
   inDialog: false,
+  dialogUi: { min: false, wide: false },
+  setDialogUi: () => {},
 }
 
 export const AgentUiContext = createContext<AgentUi>(noopAgentUi)

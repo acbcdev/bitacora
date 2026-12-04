@@ -300,8 +300,16 @@ function Chat({
   const route = useMatch("/chat/:id")
   const routeId = route?.params.id
   const navigate = useNavigate()
-  const { setOpen } = useAgentUi()
+  const { setOpen, inDialog, dialogUi, setDialogUi } = useAgentUi()
   const fromApp = useLocation().key !== "default"
+  // En el dialog "Abrir en grande" navegaría a /chat/:id y sacaría de la nota: ahí agranda la card.
+  const expandLabel = inDialog
+    ? dialogUi.wide
+      ? "Reducir"
+      : "Ampliar"
+    : route
+      ? "Contraer"
+      : "Abrir en grande"
   const back = (reopen: boolean) => {
     setOpen(reopen)
     if (fromApp) navigate(-1)
@@ -464,14 +472,20 @@ function Chat({
             <Button
               variant="ghost"
               size="icon-sm"
-              aria-label={route ? "Contraer" : "Abrir en grande"}
+              aria-label={expandLabel}
               className="shrink-0"
-              onClick={() => (route ? back(true) : navigate(`/chat/${chatId}`))}
+              onClick={() =>
+                inDialog
+                  ? setDialogUi({ wide: !dialogUi.wide })
+                  : route
+                    ? back(true)
+                    : navigate(`/chat/${chatId}`)
+              }
             >
-              {route ? <Minimize2 /> : <Maximize2 />}
+              {route || (inDialog && dialogUi.wide) ? <Minimize2 /> : <Maximize2 />}
             </Button>
           </TooltipTrigger>
-          <TooltipContent>{route ? "Contraer" : "Abrir en grande"}</TooltipContent>
+          <TooltipContent>{expandLabel}</TooltipContent>
         </Tooltip>
         {!docked && (
           <Tooltip>
@@ -479,15 +493,25 @@ function Chat({
               <Button
                 variant="ghost"
                 size="icon-sm"
-                aria-label="Cerrar"
+                aria-label={inDialog ? "Minimizar" : "Cerrar"}
                 className="shrink-0"
-                onClick={() => (route ? back(false) : setOpen(false))}
+                onClick={() =>
+                  inDialog ? setDialogUi({ min: true }) : route ? back(false) : setOpen(false)
+                }
               >
-                {route ? <X /> : <ChevronsRight className="size-5" />}
+                {inDialog ? <ChevronDown /> : route ? <X /> : <ChevronsRight className="size-5" />}
               </Button>
             </TooltipTrigger>
             <TooltipContent>
-              Cerrar <Kbd>⌘.</Kbd>
+              {inDialog ? (
+                <>
+                  Minimizar <Kbd>Esc</Kbd>
+                </>
+              ) : (
+                <>
+                  Cerrar <Kbd>⌘.</Kbd>
+                </>
+              )}
             </TooltipContent>
           </Tooltip>
         )}
@@ -576,7 +600,7 @@ function Chat({
             {live.reasoning && <ReasoningBlock live>{live.reasoning}</ReasoningBlock>}
             {live.text && <ChatMarkdown>{live.text}</ChatMarkdown>}
             {busy && !live.reasoning && !live.text && (
-              <span role="status" className="shimmer w-fit text-sm">
+              <span role="status" className="shimmer w-fit text-sm text-muted-foreground">
                 {tool === "read" ? "Leyendo…" : tool ? "Preparando cambios…" : "Pensando…"}
               </span>
             )}

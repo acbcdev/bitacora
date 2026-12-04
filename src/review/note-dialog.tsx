@@ -5,7 +5,7 @@ import { useNoteDraft } from "@/notes/notes.api"
 import { NoteBody } from "@/notes/note-body"
 import { NoteActions } from "@/notes/note-actions"
 import { Button } from "@/core/ui/button"
-import { AgentSlot } from "@/agent/agent-sidebar"
+import { AgentDialogCard } from "@/agent/agent-dialog-card"
 import { useAgentUi } from "@/agent/agent-ui"
 import { Drialog, DrialogContent, DrialogTitle } from "@/core/ui/drialog"
 import { Kbd } from "@/core/ui/kbd"
@@ -50,7 +50,7 @@ export function NoteDialog({
 
   // "Preguntar a la IA" desde el editor: el modal deja inerte el sidebar del Agente, así que el
   // panel (mismo hilo) se cuelga acá dentro mientras el dialog está abierto.
-  const { setDialogHost, inDialog } = useAgentUi()
+  const { setDialogHost, inDialog, dialogUi, setDialogUi } = useAgentUi()
   useEffect(() => {
     if (!open) return
     setDialogHost(true)
@@ -98,6 +98,13 @@ export function NoteDialog({
     <Drialog open={open} onOpenChange={onOpenChange}>
       <DrialogContent
         showCloseButton={false}
+        // Esc con la card del Agente abierta la minimiza; el dialog se cierra con el siguiente Esc.
+        onEscapeKeyDown={(e) => {
+          if (inDialog && !dialogUi.min) {
+            e.preventDefault()
+            setDialogUi({ min: true })
+          }
+        }}
         // Foco al contenedor scrolleable (no al primer botón) → ↑/↓, PageUp/Down y Space
         // scrollean el dialog con el comportamiento nativo del browser, sin handlers.
         onOpenAutoFocus={(e) => {
@@ -172,11 +179,7 @@ export function NoteDialog({
             </div>
           </div>
         </div>
-        {inDialog && (
-          <aside aria-label="Agente" className="flex w-96 shrink-0 flex-col border-l max-md:hidden">
-            <AgentSlot dialog />
-          </aside>
-        )}
+        {inDialog && <AgentDialogCard />}
       </DrialogContent>
     </Drialog>
   )

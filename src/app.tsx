@@ -37,7 +37,7 @@ import { NoteSkeleton } from "@/core/components/skeletons"
 import { ErrorBoundary } from "@/core/components/error-boundary"
 import { Review } from "@/review/review"
 import { HabitsDialog } from "@/habits/habits-dialog"
-import { AgentUiContext } from "@/agent/agent-ui"
+import { AgentUiContext, type DialogUi } from "@/agent/agent-ui"
 import type { Picked } from "@/agent/attach-menu"
 import { AgentHost, AgentSidebar, ChatRoute } from "@/agent/agent-sidebar"
 
@@ -109,10 +109,18 @@ function Shell({ user }: { user: AuthUser }) {
   const [pending, setPending] = useState<Picked[]>([])
   const [dialogHost, setDialogHostState] = useState(false)
   const [inDialog, setInDialog] = useState(false)
+  const [dialogUi, setDialogUiState] = useState<DialogUi>({ min: false, wide: false })
+  const setDialogUi = useCallback(
+    (patch: Partial<DialogUi>) => setDialogUiState((u) => ({ ...u, ...patch })),
+    [],
+  )
   // Identidad estable: NoteDialog lo usa como dep de un efecto con cleanup.
   const setDialogHost = useCallback((on: boolean) => {
     setDialogHostState(on)
-    if (!on) setInDialog(false)
+    if (!on) {
+      setInDialog(false)
+      setDialogUiState({ min: false, wide: false })
+    }
   }, [])
   const [habitsDialog, setHabitsDialog] = useState<"list" | "new" | null>(null)
   const scroller = useRef<HTMLElement>(null)
@@ -315,10 +323,13 @@ function Shell({ user }: { user: AuthUser }) {
             if (dialogHost) {
               setAgentOpen(false)
               setInDialog(true)
+              setDialogUi({ min: false })
             } else setAgentOpen(true)
           },
           setDialogHost,
           inDialog,
+          dialogUi,
+          setDialogUi,
         }}
       >
         <SidebarProvider
