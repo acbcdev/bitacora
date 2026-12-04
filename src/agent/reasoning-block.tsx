@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react"
+import { Check } from "lucide-react"
 import { cn, lastSentence } from "@/core/lib/utils"
 
 // Mismo ritmo que la Habilidad en el editor: una frase cada 1.2 s como mucho, si no parpadea.
@@ -41,9 +42,11 @@ export function ReasoningBlock({
         aria-expanded={open}
         disabled={!children}
         onClick={() => setOpen((o) => !o)}
-        className="max-w-full cursor-pointer truncate text-left text-sm text-muted-foreground transition-colors duration-150 hover:text-foreground disabled:pointer-events-none"
+        className="flex max-w-full cursor-pointer items-center gap-1.5 text-left text-sm text-muted-foreground transition-colors duration-150 hover:text-foreground disabled:pointer-events-none"
       >
-        <span className={cn(live && "shimmer")}>{label}</span>
+        {!live && ms !== undefined && <Check className="size-3.5 shrink-0" aria-hidden />}
+        {/* text-muted-foreground: el `color: transparent` de .shimmer deja la base invisible. */}
+        <span className={cn("truncate", live && "shimmer text-muted-foreground")}>{label}</span>
       </button>
       {open && children && (
         <p className="fade-in border-l pl-3 text-sm leading-relaxed whitespace-pre-wrap text-muted-foreground">
