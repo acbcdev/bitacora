@@ -113,7 +113,7 @@ export function Sidebar({
   const [fijadoOpen, setFijadoOpen] = useState(sample.pinned.open)
   const [activosOpen, setActivosOpen] = useState(sample.active.open)
   const [recientesOpen, setRecientesOpen] = useState(sample.recent.open)
-  const [chatsOpen, setChatsOpen] = useState(true)
+  const [chatsOpen, setChatsOpen] = useState(sample.chats.open)
   const navigate = useNavigate()
   const rawChats = useStored(CHATS_KEY)
   // Solo chats con mensajes (un chat vacío no tiene título), los más recientes primero.
@@ -133,9 +133,20 @@ export function Sidebar({
         pinned: { rows: pinned.length, open: fijadoOpen },
         active: { rows: active.length, open: activosOpen },
         recent: { rows: recent.length, open: recientesOpen },
+        chats: { rows: chats.length, open: chatsOpen },
       },
     })
-  }, [loading, pinned.length, active.length, recent.length, fijadoOpen, activosOpen, recientesOpen])
+  }, [
+    loading,
+    pinned.length,
+    active.length,
+    recent.length,
+    chats.length,
+    fijadoOpen,
+    activosOpen,
+    recientesOpen,
+    chatsOpen,
+  ])
   const { pathname } = useLocation()
   const local = store.mode === "local"
   const ThemeIcon = dark ? Sun : Moon

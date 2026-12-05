@@ -6,7 +6,7 @@ type SidebarGroup = { rows: number; open: boolean }
 type Sample = {
   habits: number
   notebooks: number
-  sidebar: Record<"pinned" | "active" | "recent", SidebarGroup>
+  sidebar: Record<"pinned" | "active" | "recent" | "chats", SidebarGroup>
 }
 
 const KEY = "bitacora:sample"
@@ -17,12 +17,15 @@ const DEFAULTS: Sample = {
     pinned: { rows: 0, open: true },
     active: { rows: 4, open: true },
     recent: { rows: 0, open: false },
+    chats: { rows: 0, open: true },
   },
 }
 
 export function readSample(): Sample {
   try {
-    return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) ?? "{}") }
+    const saved = JSON.parse(localStorage.getItem(KEY) ?? "{}")
+    // sidebar mergeado por grupo: un sample viejo sin `chats` no lo deja undefined.
+    return { ...DEFAULTS, ...saved, sidebar: { ...DEFAULTS.sidebar, ...saved.sidebar } }
   } catch {
     return DEFAULTS
   }
