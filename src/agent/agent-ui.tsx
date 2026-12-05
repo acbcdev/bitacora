@@ -9,6 +9,9 @@ export type AgentUi = {
   openSettings: () => void
   // "Preguntar a la IA": adjunto pendiente para el composer del chat activo (AgentPanel lo consume).
   ask: (p: Picked) => void
+  // Nota abierta en NoteDialog: el chip de contexto del chat (la ruta no la refleja).
+  dialogNote: DialogNote
+  setDialogNote: (n: DialogNote) => void
   pending: Picked[]
   clearPending: () => void
   // Un modal de Radix deja el resto de la página inerte: mientras NoteDialog está abierto el
@@ -20,6 +23,7 @@ export type AgentUi = {
   setDialogUi: (patch: Partial<DialogUi>) => void
 }
 
+export type DialogNote = { id: string; title: string } | null
 export type DialogUi = { min: boolean; wide: boolean }
 
 export const noopAgentUi: AgentUi = {
@@ -27,6 +31,8 @@ export const noopAgentUi: AgentUi = {
   setOpen: () => {},
   openSettings: () => {},
   ask: () => {},
+  dialogNote: null,
+  setDialogNote: () => {},
   pending: [],
   clearPending: () => {},
   setDialogHost: () => {},

@@ -50,12 +50,19 @@ export function NoteDialog({
 
   // "Preguntar a la IA" desde el editor: el modal deja inerte el sidebar del Agente, así que el
   // panel (mismo hilo) se cuelga acá dentro mientras el dialog está abierto.
-  const { setDialogHost, inDialog, dialogUi, setDialogUi } = useAgentUi()
+  const { setDialogHost, setDialogNote, inDialog, dialogUi, setDialogUi } = useAgentUi()
   useEffect(() => {
     if (!open) return
     setDialogHost(true)
     return () => setDialogHost(false)
   }, [open, setDialogHost])
+
+  // La nota abierta es el chip de contexto del Agente (como en la pantalla Nota).
+  useEffect(() => {
+    if (!open) return
+    setDialogNote({ id: note.id, title: note.title })
+    return () => setDialogNote(null)
+  }, [open, note.id, note.title, setDialogNote])
 
   // Autosave, título y doc en vivo: el mismo borrador que la pantalla Nota (ADR 0021). `open`
   // hace que el hook guarde al cerrar, también en cierres programáticos (borrar, expandir).
@@ -179,7 +186,7 @@ export function NoteDialog({
             </div>
           </div>
         </div>
-        {inDialog && <AgentDialogCard />}
+        <AgentDialogCard />
       </DrialogContent>
     </Drialog>
   )

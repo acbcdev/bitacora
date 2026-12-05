@@ -10,14 +10,17 @@ export function AgentDialogCard() {
   const { dialogUi, setDialogUi } = useAgentUi()
   if (dialogUi.min)
     return (
-      <button
-        aria-label="Abrir Agente"
-        title="Abrir Agente"
-        onClick={() => setDialogUi({ min: false })}
-        className="absolute right-0 bottom-24 flex h-12 w-9 animate-in items-center justify-center rounded-l-xl border border-r-0 bg-popover shadow-lg duration-150 ease-out fade-in-0 active:scale-95 md:right-4 md:bottom-4 md:size-11 md:rounded-full md:border md:shadow-xl md:zoom-in-95"
-      >
-        <Sparkles className="size-4 md:size-5" />
-      </button>
+      // Desktop: invisible hasta pasar el mouse por la esquina (zona de 64px); mobile no tiene hover.
+      <div className="group absolute right-0 bottom-24 h-12 w-9 md:bottom-0 md:h-16 md:w-16">
+        <button
+          aria-label="Abrir Agente"
+          title="Abrir Agente"
+          onClick={() => setDialogUi({ min: false })}
+          className="absolute right-0 flex h-12 w-9 animate-in items-center justify-center rounded-l-xl border border-r-0 bg-popover shadow-lg duration-150 ease-out fade-in-0 active:scale-95 md:right-4 md:bottom-4 md:size-11 md:rounded-full md:border md:opacity-0 md:shadow-xl md:transition-opacity md:group-hover:opacity-100 md:focus-visible:opacity-100"
+        >
+          <Sparkles className="size-4 md:size-5" />
+        </button>
+      </div>
     )
   return (
     <aside
