@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useState } from "react"
+import { useKey } from "@/core/lib/hooks/use-key"
 import { Button } from "@/core/ui/button"
 import { Kbd } from "@/core/ui/kbd"
 import { Tabs, TabsList, TabsTrigger } from "@/core/ui/tabs"
@@ -110,18 +111,16 @@ export function ProposalCard({
   const isMobile = useIsMobile()
   const pending = status === "pending"
   const approve = useCallback(() => onApprove(proposal), [proposal, onApprove])
-  useEffect(() => {
-    // Mobile no tiene teclado físico: sin atajo, solo el botón.
-    if (!pending || isMobile) return
-    const onKey = (e: KeyboardEvent) => {
+  useKey(
+    (e) => {
       if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
         e.preventDefault()
         approve()
       }
-    }
-    window.addEventListener("keydown", onKey)
-    return () => window.removeEventListener("keydown", onKey)
-  }, [pending, isMobile, approve])
+    },
+    // Mobile no tiene teclado físico: sin atajo, solo el botón.
+    { enabled: pending && !isMobile },
+  )
   const firstEdit = proposal.ops.findIndex(isEdit)
   return (
     <Tabs

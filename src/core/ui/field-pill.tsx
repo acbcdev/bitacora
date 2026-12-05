@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 import { ChevronDown } from "lucide-react"
 import { cn } from "@/core/lib/utils"
+import { useKey } from "@/core/lib/hooks/use-key"
 
 // Reemplaza al PillCombobox de Base UI: sin portal ni vars runtime (--available-height /
 // --anchor-width no se seteaban en el popup dentro del dialog → sin scroll y sin ancho).
@@ -100,18 +101,16 @@ export function FieldPill({
   // la intercepción vive en capture en window (antes del capture de document) y marca
   // defaultPrevented: Radix ve la marca y no cierra el modal. Sin dropdown, no hay listener
   // y el Escape fluye hasta el Dialog y lo cierra.
-  useEffect(() => {
-    if (!open) return
-    const onEscape = (e: KeyboardEvent) => {
+  useKey(
+    (e) => {
       if (e.key === "Escape" && rootRef.current?.contains(e.target as Node)) {
         e.preventDefault()
         setOpen(false)
         setSearch(null)
       }
-    }
-    window.addEventListener("keydown", onEscape, { capture: true })
-    return () => window.removeEventListener("keydown", onEscape, { capture: true })
-  }, [open])
+    },
+    { capture: true, enabled: open },
+  )
 
   function pick(option: string) {
     onChange(option)

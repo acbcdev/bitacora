@@ -1,5 +1,6 @@
 import { useEffect, useRef, useSyncExternalStore } from "react"
 import type { ReactNode } from "react"
+import { useKey } from "@/core/lib/hooks/use-key"
 import { createRoot } from "react-dom/client"
 import { DOMSerializer, Slice } from "@tiptap/pm/model"
 import type { Fragment, Node } from "@tiptap/pm/model"
@@ -402,9 +403,15 @@ export function useAiEdit(editor: Editor) {
       },
     })
     editor.registerPlugin(plugin)
-    // `window` + capture corre ANTES que el keydown de Radix: Esc cancela la barra sin cerrar
-    // el dialog de Repaso.
-    const onKey = (e: KeyboardEvent) => {
+    return () => {
+      editor.unregisterPlugin(key)
+    }
+  }, [editor])
+
+  // `window` + capture corre ANTES que el keydown de Radix: Esc cancela la barra sin cerrar
+  // el dialog de Repaso.
+  useKey(
+    (e) => {
       const s = key.getState(editor.state)
       if (!s || (e.key !== "Escape" && !(e.key === "Enter" && s.phase === "preview"))) return
       // Foco fuera del editor (p. ej. Ajustes abierto desde la barra): la tecla no es nuestra.
@@ -421,13 +428,9 @@ export function useAiEdit(editor: Editor) {
       e.preventDefault()
       if (e.key === "Escape") ctl.current.discard()
       else ctl.current.accept()
-    }
-    window.addEventListener("keydown", onKey, true)
-    return () => {
-      window.removeEventListener("keydown", onKey, true)
-      editor.unregisterPlugin(key)
-    }
-  }, [editor])
+    },
+    { capture: true },
+  )
 
   return run
 }

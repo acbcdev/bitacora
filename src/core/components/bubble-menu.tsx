@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useRef, useState } from "react"
+import { useKey } from "@/core/lib/hooks/use-key"
 import { BubbleMenu } from "@tiptap/react/menus"
 import { PluginKey } from "@tiptap/pm/state"
 import { useEditorState } from "@tiptap/react"
@@ -282,9 +283,8 @@ export function FormatBubbleMenu({ editor }: { editor: Editor }) {
   // Esc con popover abierto: cierra el popover y nada más (capture: el editor no ve la tecla y
   // no blur-ea). Sin esto, Esc caía al editor y lo sacaba de foco con el popover flotando.
   const open = colorOpen || highlightOpen || turnOpen || skillsOpen
-  useEffect(() => {
-    if (!open) return
-    const onKey = (e: KeyboardEvent) => {
+  useKey(
+    (e) => {
       if (e.key !== "Escape") return
       e.preventDefault()
       e.stopPropagation()
@@ -293,10 +293,9 @@ export function FormatBubbleMenu({ editor }: { editor: Editor }) {
       setTurnOpen(false)
       setSkillsOpen(false)
       popoverOpen.current = false
-    }
-    document.addEventListener("keydown", onKey, true)
-    return () => document.removeEventListener("keydown", onKey, true)
-  }, [open])
+    },
+    { capture: true, enabled: open, target: document },
+  )
 
   // Los popovers se portalan a document.body — fuera del elemento del bubble. shouldShow del
   // plugin entonces no los ve (isChildOfMenu) y ocultaría el bubble al abrir uno. Con el ref,

@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react"
+import { useRef, useState } from "react"
+import { useKey } from "@/core/lib/hooks/use-key"
 import { ChevronRight, Minimize2, Plus } from "lucide-react"
 import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
@@ -87,18 +88,16 @@ export function SkillsSettings() {
   // (captura); un listener en `window` (captura) corre antes y corta la propagación. Si hay un
   // menú o popover abierto (el ···, el menú slash, el bubble) Esc es de ellos: no se toca.
   const isOpen = open !== null
-  useEffect(() => {
-    if (!isOpen) return
-    const onKey = (e: KeyboardEvent) => {
+  useKey(
+    (e) => {
       if (e.key !== "Escape" || e.defaultPrevented) return
       if (document.querySelector('[data-slot="popover-content"],[role="menu"],[role="listbox"]'))
         return
       e.stopPropagation()
       setOpen(null)
-    }
-    window.addEventListener("keydown", onKey, { capture: true })
-    return () => window.removeEventListener("keydown", onKey, { capture: true })
-  }, [isOpen])
+    },
+    { capture: true, enabled: isOpen },
+  )
 
   const own = skills.filter((s) => !s.builtin)
   const row = (s: EffectiveSkill) => (

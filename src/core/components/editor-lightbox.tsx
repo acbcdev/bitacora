@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react"
+import { useKey } from "@/core/lib/hooks/use-key"
 import { Dialog as DialogPrimitive } from "radix-ui" // misma primitive que shadcn/ui Dialog; se usa directo para fullscreen sin card/ring de DialogContent
 import {
   ChevronLeft,
@@ -123,45 +124,46 @@ export function EditorLightbox({
     onIndexChange((index + 1) % count)
   }, [count, index, onIndexChange])
 
-  // useEffectEvent: la suscripción depende solo de `open` — goPrev/goNext/onOpenChange se leen
-  // con los valores frescos en cada evento, sin re-subscribir por cada flecha.
-  const onKey = useEffectEvent((e: KeyboardEvent) => {
-    if (e.key === "ArrowLeft") {
-      e.preventDefault()
-      goPrev()
-    } else if (e.key === "ArrowRight") {
-      e.preventDefault()
-      goNext()
-    } else if (e.key === "Escape") {
-      e.preventDefault()
-      handleOpenChange(false)
-      return
-    }
-    // Atajos sin modificadores (cmd/ctrl+C queda para copiar texto del alt) y fuera de inputs.
-    if (e.metaKey || e.ctrlKey || e.altKey) return
-    if (e.target instanceof HTMLElement && e.target.closest("input, textarea, [contenteditable]"))
-      return
-    if (/^[1-9]$/.test(e.key)) {
-      // 9 = última (como ctrl+9 en tabs), no la imagen número 9.
-      const n = e.key === "9" ? count : Number(e.key)
-      if (n <= count) onIndexChange(n - 1)
-      return
-    }
-    const actions: Record<string, () => void> = {
-      z: toggleZoom,
-      "+": () => zoomBy(ZOOM_STEP),
-      "=": () => zoomBy(ZOOM_STEP),
-      "-": () => zoomBy(-ZOOM_STEP),
-      "0": () => setZoom(null),
-      d: download,
-      c: copy,
-    }
-    const action = actions[e.key.toLowerCase()]
-    if (action) {
-      e.preventDefault()
-      action()
-    }
-  })
+  useKey(
+    (e) => {
+      if (e.key === "ArrowLeft") {
+        e.preventDefault()
+        goPrev()
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault()
+        goNext()
+      } else if (e.key === "Escape") {
+        e.preventDefault()
+        handleOpenChange(false)
+        return
+      }
+      // Atajos sin modificadores (cmd/ctrl+C queda para copiar texto del alt) y fuera de inputs.
+      if (e.metaKey || e.ctrlKey || e.altKey) return
+      if (e.target instanceof HTMLElement && e.target.closest("input, textarea, [contenteditable]"))
+        return
+      if (/^[1-9]$/.test(e.key)) {
+        // 9 = última (como ctrl+9 en tabs), no la imagen número 9.
+        const n = e.key === "9" ? count : Number(e.key)
+        if (n <= count) onIndexChange(n - 1)
+        return
+      }
+      const actions: Record<string, () => void> = {
+        z: toggleZoom,
+        "+": () => zoomBy(ZOOM_STEP),
+        "=": () => zoomBy(ZOOM_STEP),
+        "-": () => zoomBy(-ZOOM_STEP),
+        "0": () => setZoom(null),
+        d: download,
+        c: copy,
+      }
+      const action = actions[e.key.toLowerCase()]
+      if (action) {
+        e.preventDefault()
+        action()
+      }
+    },
+    { enabled: open },
+  )
   const onWheel = useEffectEvent((e: WheelEvent) => {
     // ctrl+wheel y pinch de trackpad (llega como wheel+ctrlKey) = zoom; wheel normal = scroll nativo.
     if (!e.ctrlKey) return
@@ -173,11 +175,6 @@ export function EditorLightbox({
     viewport.addEventListener("wheel", onWheel, { passive: false })
     return () => viewport.removeEventListener("wheel", onWheel)
   }, [viewport])
-  useEffect(() => {
-    if (!open) return
-    window.addEventListener("keydown", onKey)
-    return () => window.removeEventListener("keydown", onKey)
-  }, [open])
 
   const onTouchStart = (e: React.TouchEvent) => {
     // SAFETY: React.TouchEvent ya tipa touches/changedTouches (TouchList de DOM); clientX sale

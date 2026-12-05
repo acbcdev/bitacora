@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useImperativeHandle, useRef, useState } from "react"
 import type { Ref } from "react"
+import { useKey } from "@/core/lib/hooks/use-key"
 import { EditorContent, ReactNodeViewRenderer, useEditor } from "@tiptap/react"
 import type { Content } from "@tiptap/react"
 import StarterKit from "@tiptap/starter-kit"
@@ -365,10 +366,9 @@ export function Editor({
   // antes que ProseMirror, y solo respeta defaultPrevented. Con la marca puesta PM tampoco corre
   // sus handleKeyDown (handleDOMEvents.keydown existe → runCustomHandler ve defaultPrevented),
   // así que el cierre del menú slash también se hace acá.
-  useEffect(() => {
-    if (!editor) return
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || lbOpenRef.current || !editor.view.hasFocus()) return
+  useKey(
+    (e) => {
+      if (!editor || e.key !== "Escape" || lbOpenRef.current || !editor.view.hasFocus()) return
       // Popover abierto con el foco aún en el editor (paletas del bubble): el Esc es suyo.
       if (document.querySelector('[data-slot="popover-content"]')) return
       e.preventDefault()
@@ -376,10 +376,9 @@ export function Editor({
       if (isSlashMenuActive(editor.view)) exitSuggestion(editor.view, slashMenuPluginKey)
       // Selección de bloque: el primer Esc la colapsa a texto y el foco se queda.
       else if (!collapseBlockSelection(editor.view)) editor.view.dom.blur()
-    }
-    window.addEventListener("keydown", onKey, { capture: true })
-    return () => window.removeEventListener("keydown", onKey, { capture: true })
-  }, [editor])
+    },
+    { capture: true, enabled: !!editor },
+  )
 
   // Delegación DOM: click en <img> dentro de ProseMirror abre lightbox.
   // Complementa handleClickOn: en jsdom handleClickOn no siempre dispara con fireEvent,
