@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react"
-import { useLocation, useMatch, useNavigate } from "react-router-dom"
+import { useMatch } from "react-router-dom"
 import {
   Bot,
   Check,
@@ -46,16 +46,12 @@ import type { OpenContext } from "@/core/agent/prompt"
 import type { AgentSettings, ProviderConfig } from "@/core/agent/provider"
 import { SKILL_TAG } from "@/core/agent/attachments"
 import { useAgentUi } from "@/agent/agent-ui"
+import { useChatInput } from "@/agent/use-chat-input"
+import { useChatRoute } from "@/agent/use-chat-route"
+import { useDraftHistory } from "@/agent/use-draft-history"
 import { SlashMenu, useSlash } from "@/agent/slash-menu"
 import { useSkills } from "@/agent/use-skills"
-import {
-  AttachMenu,
-  addPicked,
-  takenKeys,
-  toRef,
-  usePickRef,
-  type Picked,
-} from "@/agent/attach-menu"
+import { AttachMenu, takenKeys, toRef } from "@/agent/attach-menu"
 import { ChatMarkdown } from "@/agent/chat-markdown"
 import { ErrorLine, describeError } from "@/agent/error-line"
 import { UserMessage } from "@/agent/user-message"
@@ -304,12 +300,8 @@ function Chat({
     tool,
     live,
   } = useAgentChat(provider, modelId)
-  // En la ruta `/chat/:id` la URL manda: cambiar de chat navega junto con el estado.
-  const route = useMatch("/chat/:id")
-  const routeId = route?.params.id
-  const navigate = useNavigate()
+  const { route, back, navigate } = useChatRoute(chatId, chats, canSwitch, openChat)
   const { setOpen, dialogHost, dialogUi, setDialogUi } = useAgentUi()
-  const fromApp = useLocation().key !== "default"
   // En el dialog "Abrir en grande" navegaría a /chat/:id y sacaría de la nota: ahí agranda la card.
   const expandLabel = dialogHost
     ? dialogUi.wide
@@ -318,22 +310,6 @@ function Chat({
     : route
       ? "Contraer"
       : "Abrir en grande"
-  const back = (reopen: boolean) => {
-    setOpen(reopen)
-    if (fromApp) navigate(-1)
-    else navigate("/", { replace: true })
-  }
-  // URL externa (link, atrás, id borrado): un id que no es el activo se abre si existe; si no,
-  // al chat más reciente, o al activo (nuevo) si no hay.
-  useEffect(() => {
-    if (!routeId || routeId === chatId) return
-    const target = chats.some((c) => c.id === routeId) ? routeId : (chats[0]?.id ?? chatId)
-    if (target !== chatId && !canSwitch) navigate(`/chat/${chatId}`, { replace: true })
-    else {
-      if (target !== chatId) openChat(target)
-      navigate(`/chat/${target}`, { replace: true })
-    }
-  }, [routeId, chatId, chats, canSwitch, openChat, navigate])
   // Acción que pierde el undo (nuevo chat / cambiar de chat) pendiente de confirmar.
   const [confirm, setConfirm] = useState<(() => void) | null>(null)
   const guard = (fn: () => void) => (hasApplied() ? setConfirm(() => fn) : fn())
@@ -353,39 +329,23 @@ function Chat({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [applied])
   const open = useOpenContext()
-  const [chipOff, setChipOff] = useState(false)
-  const [draft, setDraft] = useState("")
-  const [picked, setPicked] = useState<Picked[]>([])
-  const [caret, setCaret] = useState(0)
-  const pickRef = usePickRef((p) => setPicked((l) => addPicked(l, p)))
+  const openId = open?.id
+  const input = useRef<HTMLTextAreaElement>(null)
+  const ci = useChatInput(openId, input)
+  const { draft, caret, picked, chipOff } = ci
   // Lo que ya es chip (adjunto o contexto abierto) no se ofrece de nuevo en `@` ni en `+`.
   const taken = [...takenKeys(picked), ...(open && !chipOff ? [`${open.kind}:${open.id}`] : [])]
   const mention = useMention(
     draft,
     caret,
-    (a, b) => setDraft((d) => d.slice(0, a) + d.slice(b)),
-    (o) => void pickRef(toRef(o), o.label || "(sin título)"),
+    ci.cut,
+    (o) => void ci.pickRef(toRef(o), o.label || "(sin título)"),
     open,
     taken,
   )
   const skills = useSkills()
-  const input = useRef<HTMLTextAreaElement>(null)
-  // "Preguntar a la IA" desde el editor: se consume una vez y enfoca el input.
-  const { pending, clearPending } = useAgentUi()
-  useEffect(() => {
-    if (!pending.length) return
-    setPicked((l) => pending.reduce(addPicked, l))
-    clearPending()
-    input.current?.focus()
-  }, [pending, clearPending])
-  // Elegir un skill (menú o estado vacío) solo escribe `/nombre `: los argumentos van después.
-  function fill(text: string) {
-    setDraft(text)
-    setCaret(text.length)
-    input.current?.focus()
-  }
   function newChat() {
-    setDraft("")
+    ci.clearDraft()
     if (busy || messages.length === 0) return
     guard(() => {
       const id = crypto.randomUUID()
@@ -400,60 +360,30 @@ function Chat({
   useEffect(() => {
     if (!dialogNoteId) return
     if (lastDialogNote.current && lastDialogNote.current !== dialogNoteId && !busy) {
-      setDraft("")
+      ci.clearDraft()
       reset(crypto.randomUUID())
     }
     lastDialogNote.current = dialogNoteId
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dialogNoteId])
-  const slash = useSlash(draft, caret, skills, fill, newChat)
+  const slash = useSlash(draft, caret, skills, ci.fill, newChat)
   const turn = useRef<HTMLDivElement>(null)
   // Último turno = último mensaje del usuario + lo que vino después (estilo ChatGPT).
   const lastUser = messages.findLastIndex((m) => m.role === "user")
   const column = route ? "mx-auto w-full max-w-3xl" : ""
-  // El chip quitado vuelve cuando cambia lo abierto: es contexto por turno, no preferencia.
-  const openId = open?.id
-  const [chipFor, setChipFor] = useState(openId)
-  if (chipFor !== openId) {
-    setChipFor(openId)
-    setChipOff(false)
-  }
   // Al enviar (o abrir un chat) el turno sube arriba; la respuesta crece hacia abajo sin arrastrar
   // el scroll, como ChatGPT.
   useEffect(() => {
     turn.current?.scrollIntoView({ block: "start" })
   }, [lastUser, chatId])
 
-  // ↑/↓ como en el shell: recorre lo que el usuario envió en este chat. `hist` es el cursor
-  // (null = no navegando) y `stash` guarda el borrador para volver con ↓.
-  const sent = messages.flatMap((m) =>
-    m.role !== "user"
-      ? []
-      : [typeof m.content === "string" ? m.content : (m.content[0] as { text: string }).text],
-  )
-  const hist = useRef<number | null>(null)
-  const stash = useRef("")
-  function recall(e: React.KeyboardEvent<HTMLTextAreaElement>) {
-    const { value, selectionStart: a, selectionEnd: b } = e.currentTarget
-    const up = e.key === "ArrowUp"
-    if (e.shiftKey || a !== b || (hist.current === null && !up)) return false
-    // Solo en la primera (↑) / última (↓) línea: en el medio de un texto multilínea mueve el cursor.
-    if (up ? value.slice(0, a).includes("\n") : value.slice(a).includes("\n")) return false
-    const i = up ? (hist.current ?? sent.length) - 1 : hist.current! + 1
-    if (i < 0) return false
-    if (hist.current === null) stash.current = value
-    hist.current = i < sent.length ? i : null
-    fill(i < sent.length ? sent[i] : stash.current)
-    e.preventDefault()
-    return true
-  }
+  const history = useDraftHistory(messages, ci.fill)
 
   function submit() {
     const text = draft.trim()
     if (!text || busy) return
-    hist.current = null
-    setDraft("")
-    setPicked([])
+    history.reset()
+    ci.sent()
     void send(
       text,
       chipOff ? null : open,
@@ -578,7 +508,7 @@ function Chat({
                   <Button
                     key={s.name}
                     variant="ghost"
-                    onClick={() => fill(`/${s.name} `)}
+                    onClick={() => ci.fill(`/${s.name} `)}
                     className="h-auto justify-start gap-3 rounded-lg px-2 py-2 text-left text-sm font-normal"
                   >
                     <span className="truncate">{s.description || s.name}</span>
@@ -681,7 +611,7 @@ function Chat({
                       variant="ghost"
                       size="icon-xs"
                       aria-label="Quitar contexto"
-                      onClick={() => setChipOff(true)}
+                      onClick={ci.dropChip}
                     >
                       <X />
                     </Button>
@@ -697,7 +627,7 @@ function Chat({
                       variant="ghost"
                       size="icon-xs"
                       aria-label="Quitar adjunto"
-                      onClick={() => setPicked((l) => l.filter((_, j) => j !== i))}
+                      onClick={() => ci.unpick(i)}
                     >
                       <X />
                     </Button>
@@ -712,14 +642,13 @@ function Chat({
               value={draft}
               placeholder="Preguntale al Agente, @ contexto, / skills"
               onChange={(e) => {
-                hist.current = null
-                setDraft(e.target.value)
-                setCaret(e.target.selectionStart)
+                history.reset()
+                ci.type(e.target.value, e.target.selectionStart)
               }}
-              onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
+              onSelect={(e) => ci.setCaret(e.currentTarget.selectionStart)}
               onKeyDown={(e) => {
                 if (mention.onKeyDown(e) || slash.onKeyDown(e)) return
-                if ((e.key === "ArrowUp" || e.key === "ArrowDown") && recall(e)) return
+                if ((e.key === "ArrowUp" || e.key === "ArrowDown") && history.recall(e)) return
                 if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
                   e.preventDefault()
                   submit()
@@ -729,12 +658,7 @@ function Chat({
             />
             <div className="flex items-center gap-0.5 [&_button]:max-md:h-11">
               <div className="shrink-0 [&_button]:max-md:size-11">
-                <AttachMenu
-                  caps={caps}
-                  open={open}
-                  taken={taken}
-                  onPick={(p) => setPicked((l) => addPicked(l, p))}
-                />
+                <AttachMenu caps={caps} open={open} taken={taken} onPick={ci.pick} />
               </div>
               {/* min-w-0 + truncate: en el sidebar angosto los pickers se recortan, nunca empujan Enviar. */}
               <div className="flex min-w-0 flex-1 items-center [&_button]:min-w-0 [&_button]:shrink [&>*]:min-w-0">
