@@ -308,10 +308,10 @@ function Chat({
   const route = useMatch("/chat/:id")
   const routeId = route?.params.id
   const navigate = useNavigate()
-  const { setOpen, inDialog, dialogUi, setDialogUi } = useAgentUi()
+  const { setOpen, dialogHost, dialogUi, setDialogUi } = useAgentUi()
   const fromApp = useLocation().key !== "default"
   // En el dialog "Abrir en grande" navegaría a /chat/:id y sacaría de la nota: ahí agranda la card.
-  const expandLabel = inDialog
+  const expandLabel = dialogHost
     ? dialogUi.wide
       ? "Reducir"
       : "Ampliar"
@@ -413,9 +413,11 @@ function Chat({
   const column = route ? "mx-auto w-full max-w-3xl" : ""
   // El chip quitado vuelve cuando cambia lo abierto: es contexto por turno, no preferencia.
   const openId = open?.id
-  useEffect(() => {
+  const [chipFor, setChipFor] = useState(openId)
+  if (chipFor !== openId) {
+    setChipFor(openId)
     setChipOff(false)
-  }, [openId])
+  }
   // Al enviar (o abrir un chat) el turno sube arriba; la respuesta crece hacia abajo sin arrastrar
   // el scroll, como ChatGPT.
   useEffect(() => {
@@ -500,14 +502,14 @@ function Chat({
               aria-label={expandLabel}
               className="shrink-0"
               onClick={() =>
-                inDialog
+                dialogHost
                   ? setDialogUi({ wide: !dialogUi.wide })
                   : route
                     ? back(true)
                     : navigate(`/chat/${chatId}`)
               }
             >
-              {route || (inDialog && dialogUi.wide) ? <Minimize2 /> : <Maximize2 />}
+              {route || (dialogHost && dialogUi.wide) ? <Minimize2 /> : <Maximize2 />}
             </Button>
           </TooltipTrigger>
           <TooltipContent>{expandLabel}</TooltipContent>
@@ -518,17 +520,23 @@ function Chat({
               <Button
                 variant="ghost"
                 size="icon-sm"
-                aria-label={inDialog ? "Minimizar" : "Cerrar"}
+                aria-label={dialogHost ? "Minimizar" : "Cerrar"}
                 className="shrink-0"
                 onClick={() =>
-                  inDialog ? setDialogUi({ min: true }) : route ? back(false) : setOpen(false)
+                  dialogHost ? setDialogUi({ min: true }) : route ? back(false) : setOpen(false)
                 }
               >
-                {inDialog ? <ChevronDown /> : route ? <X /> : <ChevronsRight className="size-5" />}
+                {dialogHost ? (
+                  <ChevronDown />
+                ) : route ? (
+                  <X />
+                ) : (
+                  <ChevronsRight className="size-5" />
+                )}
               </Button>
             </TooltipTrigger>
             <TooltipContent>
-              {inDialog ? (
+              {dialogHost ? (
                 <>
                   Minimizar <Kbd>Esc</Kbd>
                 </>

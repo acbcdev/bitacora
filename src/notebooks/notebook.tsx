@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 import { Link, useNavigate, useParams } from "react-router-dom"
 import {
@@ -165,7 +165,9 @@ export function Notebook({ focus, onToggleFocus }: { focus: boolean; onToggleFoc
   // sheet que se abre desde la pastilla "3 / 15" de la MobileBar (por portal al slot de la barra).
   const [indexSheet, setIndexSheet] = useState(false)
   const [barSlot, setBarSlot] = useState<HTMLElement | null>(null)
-  useEffect(() => {
+  // Layout effect: el slot lo monta el shell en el mismo commit que este notebook, así que no
+  // existe aún durante el render; antes del paint ya está y no hay frame sin barra.
+  useLayoutEffect(() => {
     setBarSlot(isMobile ? document.getElementById("mobile-bar-slot") : null)
   }, [isMobile])
   const [editing, setEditing] = useState(false)

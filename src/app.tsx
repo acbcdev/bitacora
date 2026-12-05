@@ -109,7 +109,6 @@ function Shell({ user }: { user: AuthUser }) {
   const [agentOpen, setAgentOpen] = useState(false)
   const [pending, setPending] = useState<Picked[]>([])
   const [dialogHost, setDialogHostState] = useState(false)
-  const [inDialog, setInDialog] = useState(false)
   const [dialogNote, setDialogNote] = useState<DialogNote>(null)
   const [dialogUi, setDialogUiState] = useState<DialogUi>({ min: false, wide: false })
   const setDialogUi = useCallback(
@@ -120,7 +119,6 @@ function Shell({ user }: { user: AuthUser }) {
   const setDialogHost = useCallback((on: boolean) => {
     setDialogHostState(on)
     // Al abrir la nota el Agente arranca minimizado (lanzador); el panel se muda al dialog.
-    setInDialog(on)
     setDialogUiState({ min: on, wide: false })
   }, [])
   const [habitsDialog, setHabitsDialog] = useState<"list" | "new" | null>(null)
@@ -319,12 +317,11 @@ function Shell({ user }: { user: AuthUser }) {
             // el dialog no se reabre solo — ⌘. lo recupera.
             if (dialogHost) {
               setAgentOpen(false)
-              setInDialog(true)
               setDialogUi({ min: false })
             } else setAgentOpen(true)
           },
           setDialogHost,
-          inDialog,
+          dialogHost,
           dialogUi,
           setDialogUi,
         }}

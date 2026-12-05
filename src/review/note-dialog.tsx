@@ -50,7 +50,7 @@ export function NoteDialog({
 
   // "Preguntar a la IA" desde el editor: el modal deja inerte el sidebar del Agente, así que el
   // panel (mismo hilo) se cuelga acá dentro mientras el dialog está abierto.
-  const { setDialogHost, setDialogNote, inDialog, dialogUi, setDialogUi } = useAgentUi()
+  const { setDialogHost, setDialogNote, dialogHost, dialogUi, setDialogUi } = useAgentUi()
   useEffect(() => {
     if (!open) return
     setDialogHost(true)
@@ -107,7 +107,7 @@ export function NoteDialog({
         showCloseButton={false}
         // Esc con la card del Agente abierta la minimiza; el dialog se cierra con el siguiente Esc.
         onEscapeKeyDown={(e) => {
-          if (inDialog && !dialogUi.min) {
+          if (dialogHost && !dialogUi.min) {
             e.preventDefault()
             setDialogUi({ min: true })
           }

@@ -15,9 +15,9 @@ export type AgentUi = {
   pending: Picked[]
   clearPending: () => void
   // Un modal de Radix deja el resto de la página inerte: mientras NoteDialog está abierto el
-  // Agente se muestra dentro del propio dialog (`inDialog`).
+  // Agente se muestra dentro del propio dialog (`dialogHost`).
   setDialogHost: (on: boolean) => void
-  inDialog: boolean
+  dialogHost: boolean
   // Card flotante del Agente dentro del dialog: minimizada (queda el lanzador) y/o ampliada.
   dialogUi: DialogUi
   setDialogUi: (patch: Partial<DialogUi>) => void
@@ -36,7 +36,7 @@ export const noopAgentUi: AgentUi = {
   pending: [],
   clearPending: () => {},
   setDialogHost: () => {},
-  inDialog: false,
+  dialogHost: false,
   dialogUi: { min: false, wide: false },
   setDialogUi: () => {},
 }
