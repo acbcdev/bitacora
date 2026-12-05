@@ -12,6 +12,7 @@ import {
 } from "@/core/components/block-touch-actions"
 import type { DropSlot } from "@/core/components/block-touch-actions"
 import { BlockBar, BlockSheet } from "@/core/components/block-touch-ui"
+import { trackPointer } from "@/core/lib/track-pointer"
 
 // Mantener apretado un bloque lo levanta para arrastrarlo: el MISMO gesto en touch (BlockTouch) y
 // con el mouse en desktop (BlockHoldDrag, al lado del gutter por hover de block-controls.tsx).
@@ -140,9 +141,7 @@ function useHoldDrag(editor: Editor, touch: boolean, onHold?: () => void) {
     const noScroll = (e: TouchEvent) => e.preventDefault()
     const end = () => {
       cancelAnimationFrame(raf)
-      document.removeEventListener("pointermove", move)
-      document.removeEventListener("pointerup", end)
-      document.removeEventListener("pointercancel", end)
+      stop()
       document.removeEventListener("touchmove", noScroll)
       ghost.remove()
       dim(null)
@@ -154,9 +153,8 @@ function useHoldDrag(editor: Editor, touch: boolean, onHold?: () => void) {
       if (!touch) editor.view.focus()
       onEnd(moved)
     }
-    document.addEventListener("pointermove", move)
-    document.addEventListener("pointerup", end)
-    document.addEventListener("pointercancel", end)
+    const stop = trackPointer(document, { move, up: end, cancel: end })
+    // passive:false no encaja en trackPointer: queda manual.
     document.addEventListener("touchmove", noScroll, { passive: false })
   }
 
@@ -287,10 +285,6 @@ export function BlockTouch({ editor }: { editor: Editor }) {
     e.preventDefault()
     const x0 = e.clientX
     const y0 = e.clientY
-    const stop = () => {
-      document.removeEventListener("pointermove", move)
-      document.removeEventListener("pointerup", up)
-    }
     const move = (ev: PointerEvent) => {
       if (Math.hypot(ev.clientX - x0, ev.clientY - y0) < MOVE_SLOP) return
       stop()
@@ -301,8 +295,7 @@ export function BlockTouch({ editor }: { editor: Editor }) {
       stop()
       setOpen(true)
     }
-    document.addEventListener("pointermove", move)
-    document.addEventListener("pointerup", up)
+    const stop = trackPointer(document, { move, up })
   }
 
   return (

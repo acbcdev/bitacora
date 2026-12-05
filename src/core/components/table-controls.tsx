@@ -32,6 +32,7 @@ import {
   DropdownMenuTrigger,
 } from "@/core/ui/dropdown-menu"
 import { preventFocus } from "@/core/components/prevent-focus"
+import { trackPointer } from "@/core/lib/track-pointer"
 
 // Controles de tabla "Fantasma" (prototipo .scratch/editor-tables, ganó sobre Gutter y Bordes).
 // Overlay absoluto sobre el host, por hover de celda:
@@ -349,16 +350,14 @@ export function TableHoverControls({
     busy.current = true
     document.body.style.cursor = "grabbing"
     const up = () => {
-      window.removeEventListener("pointermove", onMove)
-      window.removeEventListener("pointerup", up)
+      stop()
       document.body.style.cursor = ""
       busy.current = false
       setDrag(null)
       if (cell.isConnected) onUp()
       clear()
     }
-    window.addEventListener("pointermove", onMove)
-    window.addEventListener("pointerup", up)
+    const stop = trackPointer(window, { move: onMove, up })
   }
 
   // Reordenar fila/columna: el preview es un clon de la tabla entera recortado a la
@@ -439,10 +438,6 @@ export function TableHoverControls({
     e.preventDefault()
     const x0 = e.clientX
     const y0 = e.clientY
-    const off = () => {
-      window.removeEventListener("pointermove", mv)
-      window.removeEventListener("pointerup", up)
-    }
     const mv = (m: PointerEvent) => {
       if (Math.hypot(m.clientX - x0, m.clientY - y0) < 4) return
       off()
@@ -452,8 +447,7 @@ export function TableHoverControls({
       off()
       openMenu(true)
     }
-    window.addEventListener("pointermove", mv)
-    window.addEventListener("pointerup", up)
+    const off = trackPointer(window, { move: mv, up })
   }
 
   const startCellDrag = (x0: number, y0: number, m0: PointerEvent) => {
