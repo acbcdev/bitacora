@@ -43,6 +43,7 @@ import { Sidebar, SidebarProvider } from "@/core/ui/sidebar"
 import { Tabs, TabsList, TabsTrigger } from "@/core/ui/tabs"
 import { useAgentUi } from "@/agent/agent-ui"
 import { AgentSlot, useSidebarWidth } from "@/agent/agent-sidebar"
+import { useLocalStorage, type Codec } from "@/core/lib/hooks/use-stored"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/core/ui/tooltip"
 import { useQueryClient } from "@tanstack/react-query"
 import {
@@ -73,6 +74,12 @@ const NOTE_ROW =
 // Frescura por nota: el rótulo y su color. ≤7d verde (recién repasada), ≥30d amarillo (se está
 // enfriando), null = nunca repasada → celda vacía (sin ruido). El repaso vive en Home/Repaso:
 // el sidebar sólo diagnostica.
+// "bita-nb-index": abierto salvo que valga "0".
+const indexCodec: Codec<boolean> = {
+  parse: (raw) => raw !== "0",
+  serialize: (v) => (v ? "1" : "0"),
+}
+
 function freshness(last: string | null | undefined, now = new Date()) {
   const d = daysSince(last, now)
   if (d === null) return null
@@ -175,16 +182,13 @@ export function Notebook({ focus, onToggleFocus }: { focus: boolean; onToggleFoc
   const ghost = useRef("")
   // Índice = segundo Sidebar (derecha), ⌘⌥B lo colapsa (el provider con `alt`). Solo desktop —
   // en mobile va apilado arriba de la nota (collapsible="none") y no estorba.
-  const [indexOpen, setIndexOpen] = useState(() => localStorage.getItem("bita-nb-index") !== "0")
-  useEffect(() => {
-    localStorage.setItem("bita-nb-index", indexOpen ? "1" : "0")
-  }, [indexOpen])
+  const [indexOpen, setIndexOpen] = useLocalStorage("bita-nb-index", indexCodec)
 
   // ⌘. con el índice colapsado: abrir el Agente también despliega el sidebar.
   const agent = useAgentUi()
   useEffect(() => {
     if (agent.open) setIndexOpen(true)
-  }, [agent.open])
+  }, [agent.open, setIndexOpen])
 
   const notebook = notebooks.find((c) => c.id === id)
   // Selección inicial = la última editada (spec .scratch/editor-flow, issue 02). El índice NO se

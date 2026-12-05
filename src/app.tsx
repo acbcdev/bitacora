@@ -33,6 +33,7 @@ import type { AuthUser } from "@/core/store/types"
 import { mod } from "@/core/lib/utils"
 import { useSafeHotkeys } from "@/core/lib/hooks/use-safe-hotkeys"
 import { useFocusMode } from "@/core/lib/hooks/use-focus-mode"
+import { useSidebarCollapsed } from "@/core/lib/hooks/use-sidebar-collapsed"
 import { NoteSkeleton } from "@/core/components/skeletons"
 import { ErrorBoundary } from "@/core/components/error-boundary"
 import { Review } from "@/review/review"
@@ -124,7 +125,7 @@ function Shell({ user }: { user: AuthUser }) {
   }, [])
   const [habitsDialog, setHabitsDialog] = useState<"list" | "new" | null>(null)
   const scroller = useRef<HTMLElement>(null)
-  const [collapsed, setCollapsed] = useState(() => localStorage.getItem("bita-sb") === "1")
+  const [collapsed, setCollapsed] = useSidebarCollapsed()
   const [dark, setDark] = useState(() => document.documentElement.classList.contains("dark"))
 
   // Un módulo, un seam: URL ?focus=1, Fullscreen API y Esc viven adentro. Shell sólo lee `focus`
@@ -139,12 +140,6 @@ function Shell({ user }: { user: AuthUser }) {
       ? "#131315"
       : "#f3f3f0"
   }, [dark])
-
-  // Persistir fuera de los updaters (React puede invocarlos más de una vez). El effect es el
-  // único escritor: cubre toggleSidebar, onOpenChange y cualquier otro camino a setCollapsed.
-  useEffect(() => {
-    localStorage.setItem("bita-sb", collapsed ? "1" : "0")
-  }, [collapsed])
 
   // View Transition nativa: cross-fade del root entre temas. Sin soporte o con reduced-motion, cambio seco.
   function toggleTheme() {

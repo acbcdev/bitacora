@@ -1,5 +1,5 @@
-import { useState } from "react"
 import { Button } from "@/core/ui/button"
+import { useSidebarCollapsed } from "@/core/lib/hooks/use-sidebar-collapsed"
 import { ToggleGroup, ToggleGroupItem } from "@/core/ui/toggle-group"
 import { RadiusPicker, ThemeSegment } from "@/settings/controls"
 import { Block, Group, Page, Row } from "@/settings/ui"
@@ -36,8 +36,7 @@ export function AppearancePage({
   dark: boolean
   onToggleTheme: () => void
 }) {
-  // "bita-sb" = "1" colapsado; app.tsx lo lee al arrancar.
-  const [sb, setSb] = useState(() => localStorage.getItem("bita-sb") ?? "0")
+  const [collapsed, setCollapsed] = useSidebarCollapsed()
   return (
     <Page title="Apariencia" desc="Cómo se ve la app. Los cambios se aplican al instante.">
       <Group title="Vista previa">
@@ -57,12 +56,8 @@ export function AppearancePage({
         <Row label="Sidebar al abrir" desc="Estado inicial; ⌘B lo alterna igual.">
           <ToggleGroup
             type="single"
-            value={sb}
-            onValueChange={(v) => {
-              if (!v) return
-              localStorage.setItem("bita-sb", v)
-              setSb(v)
-            }}
+            value={collapsed ? "1" : "0"}
+            onValueChange={(v) => v && setCollapsed(v === "1")}
             aria-label="Sidebar al abrir"
           >
             <ToggleGroupItem value="0">Abierto</ToggleGroupItem>
