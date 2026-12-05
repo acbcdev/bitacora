@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
+import type { NoteRef } from "@/core/store/types"
 import { createPortal } from "react-dom"
 import { Link, useNavigate, useParams } from "react-router-dom"
 import {
@@ -59,7 +60,7 @@ import { useIsMobile } from "@/core/lib/hooks/use-mobile"
 import { useSafeHotkeys } from "@/core/lib/hooks/use-safe-hotkeys"
 import { daysSince } from "@/core/lib/day"
 import { useSnapshot } from "@/core/lib/snapshot"
-import { EMPTY_READ_STATS, lastEditedNote, readStats } from "@/core/store/derive"
+import { EMPTY_READ_STATS, lastEditedNote, readStats, type ReadStats } from "@/core/store/derive"
 import { alt, cn, mod } from "@/core/lib/utils"
 import { store } from "@/core/store"
 
@@ -148,6 +149,156 @@ function PanelControls({
   )
 }
 
+// Búsqueda + lista del índice. El filtro (`q`) vive acá: teclear re-renderiza solo esto, no el
+// notebook entero. Renombrar y confirmar borrado son modos exclusivos de UNA fila (`mode`).
+// `visibleIds` le cuenta al padre qué filas se ven, para que alt+J/K salte solo entre ellas.
+function NoteIndex({
+  notebookId,
+  notes,
+  stats,
+  selectedId,
+  visibleIds,
+  onSelect,
+  onRename,
+}: {
+  notebookId: string
+  notes: NoteRef[]
+  stats: ReadStats
+  selectedId: string | undefined
+  visibleIds: React.RefObject<string[] | null>
+  onSelect: (n: { id: string }) => void
+  onRename: (n: { id: string; title: string }, value: string) => void
+}) {
+  const navigate = useNavigate()
+  const [q, setQ] = useState("")
+  const [mode, setMode] = useState<{ type: "rename" | "confirm"; id: string } | null>(null)
+  const searchRef = useRef<HTMLInputElement>(null)
+  // Filtro de búsqueda del índice: por título, en cliente (el snapshot ya trae los títulos).
+  const visible = q
+    ? notes.filter((n) => (n.title || "(sin título)").toLowerCase().includes(q.toLowerCase()))
+    : notes
+  useEffect(() => {
+    visibleIds.current = visible.map((n) => n.id)
+  }, [visible, visibleIds])
+  useEffect(() => () => void (visibleIds.current = null), [visibleIds])
+  useSafeHotkeys(
+    // "slash", no "/": la lib matchea por e.code (ver comentario en notebooks.tsx).
+    "slash",
+    () => searchRef.current?.focus(),
+    { preventDefault: true },
+  )
+  const noMatch = q !== "" && visible.length === 0
+  return (
+    <>
+      <div className="shrink-0 px-4 pb-1">
+        {/* Mismo campo que "Buscar notebook…" (notebook-toolbar): ring sutil en vez del borde de
+                InputGroup, y el `/` se va al enfocar o con texto. */}
+        <label className="chip group flex items-center gap-2 px-3 max-md:h-11 focus-within:ring-border-strong">
+          <Search className="size-3.5 shrink-0 text-muted-foreground" />
+          <input
+            ref={searchRef}
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                if (q) setQ("")
+                searchRef.current?.blur()
+              }
+            }}
+            placeholder="Buscar nota…"
+            className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground max-md:text-md"
+          />
+          {!q && <Kbd className="group-focus-within:hidden max-md:hidden">/</Kbd>}
+        </label>
+      </div>
+
+      <div className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-2 py-1.5 pb-2">
+        {visible.map((n) => {
+          const f = freshness(stats?.byNote.get(n.id)?.last)
+          return (
+            <div key={n.id} data-active={n.id === selectedId} className={NOTE_ROW}>
+              {mode?.type === "rename" && mode.id === n.id ? (
+                <input
+                  autoFocus
+                  defaultValue={n.title}
+                  aria-label="Renombrar nota"
+                  onFocus={(e) => e.currentTarget.select()}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") e.currentTarget.blur()
+                    if (e.key === "Escape") {
+                      e.currentTarget.value = n.title // blur guarda: igualar el valor = no-op
+                      e.currentTarget.blur()
+                    }
+                  }}
+                  onBlur={(e) => {
+                    setMode(null)
+                    onRename(n, e.currentTarget.value)
+                  }}
+                  className="min-w-0 flex-1 bg-transparent outline-none"
+                />
+              ) : (
+                <button
+                  onClick={() => onSelect(n)}
+                  onDoubleClick={() => setMode({ type: "rename", id: n.id })}
+                  className="flex min-w-0 flex-1 items-center rounded-lg text-left"
+                >
+                  <span className="mr-3 w-5 shrink-0 text-2xs text-muted-foreground tabular-nums md:hidden">
+                    {notes.indexOf(n) + 1}
+                  </span>
+                  <span className="truncate">{n.title || "(sin título)"}</span>
+                </button>
+              )}
+              {/* Frescura como dot (el rótulo "hace 94d" en cada fila era ruido y le robaba ancho
+                      al título); el detalle va en el tooltip del dot, con hit area de 20px. El ⋯
+                      aparece a la izquierda en hover: el dot queda fijo en el borde. En el flujo (no absoluto): el título se encoge y su
+                      `truncate` pone el `…` antes en vez de quedar tapado. */}
+              <div className="flex shrink-0 items-center">
+                <span className="hidden group-focus-within/note:grid group-has-[[aria-expanded=true]]/note:grid group-hover/note:grid">
+                  <NoteActions
+                    note={n}
+                    // El índice lista refs sin content: se pide la nota entera recién al
+                    // copiar/exportar — igual que el editor, que es el único que la necesita.
+                    content={() => store.note(n.id).then((full) => full.content)}
+                    hideNotebook
+                    onRename={() => setMode({ type: "rename", id: n.id })}
+                    confirming={mode?.type === "confirm" && mode.id === n.id}
+                    onConfirmingChange={(open) =>
+                      setMode(open ? { type: "confirm", id: n.id } : null)
+                    }
+                    onDeleted={() => navigate(`/notebook/${notebookId}`)}
+                  />
+                </span>
+                {f && (
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <span
+                        aria-label={`Repasada ${f.label}`}
+                        className="-mr-1.5 grid size-5 place-items-center"
+                      >
+                        <i className={cn("size-1.5 rounded-dot", f.dot)} />
+                      </span>
+                    </TooltipTrigger>
+                    <TooltipContent>
+                      Repasada <span className={cn("font-mono", f.cls)}>{f.label}</span>
+                    </TooltipContent>
+                  </Tooltip>
+                )}
+              </div>
+            </div>
+          )
+        })}
+        {/* Búsqueda sin match: sin esto la lista quedaba en blanco y parecía rota. */}
+        {noMatch && (
+          <div className="flex h-8 items-center gap-2 px-2.5 text-sm text-muted-foreground">
+            <span className="truncate">Ninguna nota con “{q}”</span>
+            <Kbd className="ml-auto max-md:hidden">Esc</Kbd>
+          </div>
+        )}
+      </div>
+    </>
+  )
+}
+
 export function Notebook({ focus, onToggleFocus }: { focus: boolean; onToggleFocus: () => void }) {
   const { id, noteId } = useParams()
   const navigate = useNavigate()
@@ -170,12 +321,9 @@ export function Notebook({ focus, onToggleFocus }: { focus: boolean; onToggleFoc
   useLayoutEffect(() => {
     setBarSlot(isMobile ? document.getElementById("mobile-bar-slot") : null)
   }, [isMobile])
-  const [editing, setEditing] = useState(false)
-  const [confirming, setConfirming] = useState(false)
-  const [q, setQ] = useState("")
-  const searchRef = useRef<HTMLInputElement>(null)
-  const [confirmingNote, setConfirmingNote] = useState<string | null>(null)
-  const [renaming, setRenaming] = useState<string | null>(null)
+  // Modales del notebook (editar / borrar): exclusivos.
+  const [dialog, setDialog] = useState<"edit" | "delete" | null>(null)
+  const visibleIds = useRef<string[] | null>(null)
   // ponytail: remonta el editor al renombrar la nota abierta (su draft local pisaría el título
   // nuevo en el próximo autosave). Si hay tipeo sin guardar, el flush del unmount va primero.
   const [editorKey, setEditorKey] = useState(0)
@@ -198,19 +346,7 @@ export function Notebook({ focus, onToggleFocus }: { focus: boolean; onToggleFoc
   // Con noteId válido, nada cambia.
   const selected = notes.find((n) => n.id === noteId) ?? lastEditedNote(notes)
 
-  // Filtro de búsqueda del índice: por título, en cliente (el snapshot ya trae los títulos).
-  const visible = q
-    ? notes.filter((n) => (n.title || "(sin título)").toLowerCase().includes(q.toLowerCase()))
-    : notes
-  useSafeHotkeys(
-    // "slash", no "/": la lib matchea por e.code (ver comentario en notebooks.tsx).
-    "slash",
-    () => searchRef.current?.focus(),
-    { preventDefault: true },
-  )
-
   async function rename(n: { id: string; title: string }, value: string) {
-    setRenaming(null)
     const title = value.trim()
     if (!title || title === n.title) return
     if (n.id === selected?.id) setEditorKey((k) => k + 1)
@@ -240,22 +376,22 @@ export function Notebook({ focus, onToggleFocus }: { focus: boolean; onToggleFoc
   // Se mueven sobre las notas VISIBLES (el filtro de búsqueda): saltar a una fila escondida
   // se sentiría como un bug. Nueva nota no tiene tecla: ⌘N es del browser (ADR 0024).
   function step(dir: "back" | "forward") {
-    const i = visible.findIndex((n) => n.id === selected?.id)
-    const target =
-      visible[dir === "forward" ? Math.min(i + 1, visible.length - 1) : Math.max(i - 1, 0)]
-    if (target) select(target)
+    const ids = visibleIds.current ?? notes.map((n) => n.id)
+    const i = ids.indexOf(selected?.id ?? "")
+    const target = ids[dir === "forward" ? Math.min(i + 1, ids.length - 1) : Math.max(i - 1, 0)]
+    if (target) select({ id: target })
   }
   useSafeHotkeys(
     "alt+j",
     () => step("back"),
     { enableOnContentEditable: true, preventDefault: true },
-    [visible, selected],
+    [notes, selected],
   )
   useSafeHotkeys(
     "alt+k",
     () => step("forward"),
     { enableOnContentEditable: true, preventDefault: true },
-    [visible, selected],
+    [notes, selected],
   )
 
   function create() {
@@ -313,8 +449,6 @@ export function Notebook({ focus, onToggleFocus }: { focus: boolean; onToggleFoc
       </div>
     )
 
-  const noMatch = q !== "" && visible.length === 0
-
   // Índice del notebook: header + búsqueda + notas + Nueva nota. Desktop: segundo Sidebar (derecha).
   // Mobile: adentro del bottom sheet. Mismo contenido, otro contenedor. Variant E ("UI Bitácora",
   // .scratch/sidebar-redesign): header compacto + chips, búsqueda con /, filas con frescura y
@@ -357,12 +491,12 @@ export function Notebook({ focus, onToggleFocus }: { focus: boolean; onToggleFoc
                 <Pin className={cn(pinned && "fill-current")} />
                 {pinned ? "Desfijar del sidebar" : "Fijar en el sidebar"}
               </DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => setEditing(true)}>
+              <DropdownMenuItem onSelect={() => setDialog("edit")}>
                 <Pencil />
                 Editar notebook
               </DropdownMenuItem>
               <DropdownMenuSeparator />
-              <DropdownMenuItem variant="destructive" onSelect={() => setConfirming(true)}>
+              <DropdownMenuItem variant="destructive" onSelect={() => setDialog("delete")}>
                 <Trash2 />
                 Borrar notebook
               </DropdownMenuItem>
@@ -421,106 +555,15 @@ export function Notebook({ focus, onToggleFocus }: { focus: boolean; onToggleFoc
         </div>
       </div>
 
-      <div className="shrink-0 px-4 pb-1">
-        {/* Mismo campo que "Buscar notebook…" (notebook-toolbar): ring sutil en vez del borde de
-                InputGroup, y el `/` se va al enfocar o con texto. */}
-        <label className="chip group flex items-center gap-2 px-3 max-md:h-11 focus-within:ring-border-strong">
-          <Search className="size-3.5 shrink-0 text-muted-foreground" />
-          <input
-            ref={searchRef}
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Escape") {
-                if (q) setQ("")
-                searchRef.current?.blur()
-              }
-            }}
-            placeholder="Buscar nota…"
-            className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground max-md:text-md"
-          />
-          {!q && <Kbd className="group-focus-within:hidden max-md:hidden">/</Kbd>}
-        </label>
-      </div>
-
-      <div className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-2 py-1.5 pb-2">
-        {visible.map((n) => {
-          const f = freshness(stats?.byNote.get(n.id)?.last)
-          return (
-            <div key={n.id} data-active={n.id === selected?.id} className={NOTE_ROW}>
-              {renaming === n.id ? (
-                <input
-                  autoFocus
-                  defaultValue={n.title}
-                  aria-label="Renombrar nota"
-                  onFocus={(e) => e.currentTarget.select()}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") e.currentTarget.blur()
-                    if (e.key === "Escape") {
-                      e.currentTarget.value = n.title // blur guarda: igualar el valor = no-op
-                      e.currentTarget.blur()
-                    }
-                  }}
-                  onBlur={(e) => rename(n, e.currentTarget.value)}
-                  className="min-w-0 flex-1 bg-transparent outline-none"
-                />
-              ) : (
-                <button
-                  onClick={() => select(n)}
-                  onDoubleClick={() => setRenaming(n.id)}
-                  className="flex min-w-0 flex-1 items-center rounded-lg text-left"
-                >
-                  <span className="mr-3 w-5 shrink-0 text-2xs text-muted-foreground tabular-nums md:hidden">
-                    {notes.indexOf(n) + 1}
-                  </span>
-                  <span className="truncate">{n.title || "(sin título)"}</span>
-                </button>
-              )}
-              {/* Frescura como dot (el rótulo "hace 94d" en cada fila era ruido y le robaba ancho
-                      al título); el detalle va en el tooltip del dot, con hit area de 20px. El ⋯
-                      aparece a la izquierda en hover: el dot queda fijo en el borde. En el flujo (no absoluto): el título se encoge y su
-                      `truncate` pone el `…` antes en vez de quedar tapado. */}
-              <div className="flex shrink-0 items-center">
-                <span className="hidden group-focus-within/note:grid group-has-[[aria-expanded=true]]/note:grid group-hover/note:grid">
-                  <NoteActions
-                    note={n}
-                    // El índice lista refs sin content: se pide la nota entera recién al
-                    // copiar/exportar — igual que el editor, que es el único que la necesita.
-                    content={() => store.note(n.id).then((full) => full.content)}
-                    hideNotebook
-                    onRename={() => setRenaming(n.id)}
-                    confirming={confirmingNote === n.id}
-                    onConfirmingChange={(open) => setConfirmingNote(open ? n.id : null)}
-                    onDeleted={() => navigate(`/notebook/${id}`)}
-                  />
-                </span>
-                {f && (
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <span
-                        aria-label={`Repasada ${f.label}`}
-                        className="-mr-1.5 grid size-5 place-items-center"
-                      >
-                        <i className={cn("size-1.5 rounded-dot", f.dot)} />
-                      </span>
-                    </TooltipTrigger>
-                    <TooltipContent>
-                      Repasada <span className={cn("font-mono", f.cls)}>{f.label}</span>
-                    </TooltipContent>
-                  </Tooltip>
-                )}
-              </div>
-            </div>
-          )
-        })}
-        {/* Búsqueda sin match: sin esto la lista quedaba en blanco y parecía rota. */}
-        {noMatch && (
-          <div className="flex h-8 items-center gap-2 px-2.5 text-sm text-muted-foreground">
-            <span className="truncate">Ninguna nota con “{q}”</span>
-            <Kbd className="ml-auto max-md:hidden">Esc</Kbd>
-          </div>
-        )}
-      </div>
+      <NoteIndex
+        notebookId={id!}
+        notes={notes}
+        stats={stats}
+        selectedId={selected?.id}
+        visibleIds={visibleIds}
+        onSelect={select}
+        onRename={rename}
+      />
 
       <div className="shrink-0 border-t p-3 max-md:pb-[max(0.75rem,env(safe-area-inset-bottom))]">
         <Button className="w-full max-md:h-11" onClick={create}>
@@ -651,12 +694,12 @@ export function Notebook({ focus, onToggleFocus }: { focus: boolean; onToggleFoc
 
       {/* Mismo dialog que la lista de notebooks: `NotebookForm` se monta abierto y se desmonta al
               cerrar, así el form arranca siempre con los valores frescos del notebook. */}
-      {editing && <NotebookForm notebook={notebook} onClose={() => setEditing(false)} />}
+      {dialog === "edit" && <NotebookForm notebook={notebook} onClose={() => setDialog(null)} />}
 
       {/* Borrar deja la pantalla sin notebook que mostrar, así que vuelve a la lista. */}
       <ConfirmDelete
-        open={confirming}
-        onOpenChange={setConfirming}
+        open={dialog === "delete"}
+        onOpenChange={(open) => setDialog(open ? "delete" : null)}
         what={notebook.name}
         onConfirm={() => deleteNotebook.mutate(notebook.id, { onSuccess: () => navigate("/") })}
       />
