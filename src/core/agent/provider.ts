@@ -16,7 +16,7 @@ export type ProviderConfig = {
   name: string
   apiKey: string // vacío solo en compatible (ej. Ollama)
   baseUrl?: string // solo compatible
-  preset?: string // ícono/etiqueta del preset (ollama, lmstudio, openai, gemini)
+  preset?: string // ícono/etiqueta del preset (ollama, lmstudio, openai, gemini, vercel)
   models: ModelEntry[]
 }
 export type ActiveModel = { providerId: string; modelId: string }
@@ -54,6 +54,12 @@ export const PRESETS = [
     key: "gemini",
     name: "Gemini",
     baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
+    local: false,
+  },
+  {
+    key: "vercel",
+    name: "Vercel AI Gateway",
+    baseUrl: "https://ai-gateway.vercel.sh/v1",
     local: false,
   },
 ] as const

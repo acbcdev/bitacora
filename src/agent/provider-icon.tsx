@@ -11,6 +11,8 @@ import { Openai } from "@/core/ui/svgs/openai"
 import { OpenaiDark } from "@/core/ui/svgs/openaiDark"
 import { OpenrouterDark } from "@/core/ui/svgs/openrouterDark"
 import { OpenrouterLight } from "@/core/ui/svgs/openrouterLight"
+import { Vercel } from "@/core/ui/svgs/vercel"
+import { VercelDark } from "@/core/ui/svgs/vercelDark"
 
 type Svg = ComponentType<SVGProps<SVGSVGElement>>
 
@@ -23,6 +25,7 @@ const ICONS: Record<string, [Svg, Svg?]> = {
   gemini: [Gemini],
   ollama: [OllamaLight, OllamaDark],
   lmstudio: [Lmstudio],
+  vercel: [Vercel, VercelDark],
 }
 
 export function providerIconKey(p: Pick<ProviderConfig, "kind" | "preset">) {
