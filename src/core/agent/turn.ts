@@ -169,7 +169,11 @@ export async function runTurn(input: TurnInput): Promise<TurnResult> {
   let context = 0
   const stepMs: number[] = []
   let stepStart = Date.now()
-  const system = buildSystemPrompt({ today: dayKey(now), open: input.open ?? null })
+  const system = buildSystemPrompt({
+    today: dayKey(now),
+    open: input.open ?? null,
+    lang: globalThis.navigator?.language,
+  })
   const history = stripReasoning(input.messages)
   const defs = input.tools.map(({ name, description, schema }) => ({ name, description, schema }))
   const parts = (out: ModelMessage[]) => contextParts(system, defs, [...history, ...out], context)
