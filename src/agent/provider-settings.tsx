@@ -167,16 +167,16 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 function ProviderForm({ initial, onDone }: { initial: ProviderConfig; onDone: () => void }) {
   const { settings } = useAgentSettings()
   const [draft, setDraft] = useState(initial)
-  const [testing, setTesting] = useState(false)
-  const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null)
+  // Un solo estado de conexión: null (sin probar) → "testing" → resultado. No hay testing+resultado a la vez.
+  const [conn, setConn] = useState<"testing" | { ok: boolean; text: string } | null>(null)
+  const testing = conn === "testing"
   const compat = draft.kind === "openai-compatible"
   const patch = (p: Partial<ProviderConfig>) => setDraft((d) => ({ ...d, ...p }))
   const canTest = compat ? !!draft.baseUrl?.trim() : !!draft.apiKey.trim()
   const canSave = canTest && draft.models.some((m) => m.visible)
 
   async function test() {
-    setTesting(true)
-    setStatus(null)
+    setConn("testing")
     try {
       const probe = { ...draft, apiKey: draft.apiKey.trim() }
       const remote = await fetchModels(probe)
@@ -185,15 +185,10 @@ function ProviderForm({ initial, onDone }: { initial: ProviderConfig; onDone: ()
         remote.map((r) => r.id),
       )
       setDraft((d) => ({ ...d, models: mergeModels(d.models, remote, caps) }))
-      setStatus({ ok: true, text: `Conexión OK: ${remote.length} modelos.` })
+      setConn({ ok: true, text: `Conexión OK: ${remote.length} modelos.` })
     } catch (e) {
       // Error crudo; el usuario puede tipear el id del modelo a mano.
-      setStatus({
-        ok: false,
-        text: e instanceof Error ? e.message : String(e),
-      })
-    } finally {
-      setTesting(false)
+      setConn({ ok: false, text: e instanceof Error ? e.message : String(e) })
     }
   }
 
@@ -224,7 +219,7 @@ function ProviderForm({ initial, onDone }: { initial: ProviderConfig; onDone: ()
               variant={draft.preset === p.key ? "secondary" : "outline"}
               onClick={() => {
                 patch({ preset: p.key, name: p.name, baseUrl: p.baseUrl })
-                setStatus(null)
+                setConn((c) => (c === "testing" ? c : null))
               }}
             >
               <ProviderIcon
@@ -275,12 +270,12 @@ function ProviderForm({ initial, onDone }: { initial: ProviderConfig; onDone: ()
             <div className="min-w-0 text-sm">
               {testing ? (
                 <span className="text-muted-foreground">Probando…</span>
-              ) : status ? (
+              ) : conn ? (
                 <p
-                  role={status.ok ? "status" : "alert"}
-                  className={cn("break-words", status.ok ? "text-signal" : "text-destructive")}
+                  role={conn.ok ? "status" : "alert"}
+                  className={cn("break-words", conn.ok ? "text-signal" : "text-destructive")}
                 >
-                  {status.text}
+                  {conn.text}
                 </p>
               ) : (
                 <span className="text-muted-foreground">Sin probar</span>
