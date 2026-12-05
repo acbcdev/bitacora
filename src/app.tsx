@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react"
+import { lazy, Suspense, useEffect, useRef, useState } from "react"
 import { flushSync } from "react-dom"
 import { Navigate, Route, Routes, useLocation, useMatch, useNavigate } from "react-router-dom"
 import { useHotkeys } from "react-hotkeys-hook"
@@ -38,7 +38,7 @@ import { NoteSkeleton } from "@/core/components/skeletons"
 import { ErrorBoundary } from "@/core/components/error-boundary"
 import { Review } from "@/review/review"
 import { HabitsDialog } from "@/habits/habits-dialog"
-import { AgentUiContext, type DialogNote, type DialogUi } from "@/agent/agent-ui"
+import { AgentUiContext, useDialogState } from "@/agent/agent-ui"
 import type { Picked } from "@/agent/attach-menu"
 import { AgentHost, AgentSidebar, ChatRoute } from "@/agent/agent-sidebar"
 
@@ -108,19 +108,14 @@ function Shell({ user }: { user: AuthUser }) {
   const [settings, setSettings] = useState(false)
   const [agentOpen, setAgentOpen] = useState(false)
   const [pending, setPending] = useState<Picked[]>([])
-  const [dialogHost, setDialogHostState] = useState(false)
-  const [dialogNote, setDialogNote] = useState<DialogNote>(null)
-  const [dialogUi, setDialogUiState] = useState<DialogUi>({ min: false, wide: false })
-  const setDialogUi = useCallback(
-    (patch: Partial<DialogUi>) => setDialogUiState((u) => ({ ...u, ...patch })),
-    [],
-  )
-  // Identidad estable: NoteDialog lo usa como dep de un efecto con cleanup.
-  const setDialogHost = useCallback((on: boolean) => {
-    setDialogHostState(on)
-    // Al abrir la nota el Agente arranca minimizado (lanzador); el panel se muda al dialog.
-    setDialogUiState({ min: on, wide: false })
-  }, [])
+  const {
+    host: dialogHost,
+    note: dialogNote,
+    ui: dialogUi,
+    setDialogHost,
+    setDialogNote,
+    setDialogUi,
+  } = useDialogState()
   const [habitsDialog, setHabitsDialog] = useState<"list" | "new" | null>(null)
   const scroller = useRef<HTMLElement>(null)
   const [collapsed, setCollapsed] = useSidebarCollapsed()
