@@ -48,7 +48,14 @@ import { SKILL_TAG } from "@/core/agent/attachments"
 import { useAgentUi } from "@/agent/agent-ui"
 import { SlashMenu, useSlash } from "@/agent/slash-menu"
 import { useSkills } from "@/agent/use-skills"
-import { AttachMenu, addPicked, usePickRef, type Picked } from "@/agent/attach-menu"
+import {
+  AttachMenu,
+  addPicked,
+  takenKeys,
+  toRef,
+  usePickRef,
+  type Picked,
+} from "@/agent/attach-menu"
 import { ChatMarkdown } from "@/agent/chat-markdown"
 import { ErrorLine, describeError } from "@/agent/error-line"
 import { UserMessage } from "@/agent/user-message"
@@ -65,6 +72,7 @@ import { useAgentSettings } from "@/agent/use-provider"
 
 // Qué tiene abierto el usuario, según la ruta: la nota (con notebook o suelta) o el notebook.
 function useOpenContext(): OpenContext {
+  const { dialogNote } = useAgentUi()
   const inNote = useMatch("/notebook/:id/:noteId")
   const inNotebook = useMatch("/notebook/:id")
   const standalone = useMatch("/note/:id")
@@ -76,7 +84,7 @@ function useOpenContext(): OpenContext {
     const nb = notebookId ? s.notebooks.find((n) => n.id === notebookId) : undefined
     return nb ? { kind: "notebook", id: nb.id, title: nb.name } : null
   })
-  return data ?? null
+  return dialogNote ? { kind: "nota", ...dialogNote } : (data ?? null)
 }
 
 // Resultado de cada tool-call (viene en un mensaje `tool` aparte, por toolCallId).
@@ -350,11 +358,15 @@ function Chat({
   const [picked, setPicked] = useState<Picked[]>([])
   const [caret, setCaret] = useState(0)
   const pickRef = usePickRef((p) => setPicked((l) => addPicked(l, p)))
+  // Lo que ya es chip (adjunto o contexto abierto) no se ofrece de nuevo en `@` ni en `+`.
+  const taken = [...takenKeys(picked), ...(open && !chipOff ? [`${open.kind}:${open.id}`] : [])]
   const mention = useMention(
     draft,
     caret,
     (a, b) => setDraft((d) => d.slice(0, a) + d.slice(b)),
-    (o) => void pickRef({ kind: o.kind, id: o.id }, o.label || "(sin título)"),
+    (o) => void pickRef(toRef(o), o.label || "(sin título)"),
+    open,
+    taken,
   )
   const skills = useSkills()
   const input = useRef<HTMLTextAreaElement>(null)
@@ -381,6 +393,19 @@ function Chat({
       if (route) navigate(`/chat/${id}`)
     })
   }
+  // Otro dialog de otra nota = chat limpio (no arrastra el hilo de la nota anterior). Reabrir la
+  // misma nota conserva el hilo. Sin `guard`: cambiar de nota ya es salir del chat, sin confirmar.
+  const dialogNoteId = useAgentUi().dialogNote?.id
+  const lastDialogNote = useRef(dialogNoteId)
+  useEffect(() => {
+    if (!dialogNoteId) return
+    if (lastDialogNote.current && lastDialogNote.current !== dialogNoteId && !busy) {
+      setDraft("")
+      reset(crypto.randomUUID())
+    }
+    lastDialogNote.current = dialogNoteId
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dialogNoteId])
   const slash = useSlash(draft, caret, skills, fill, newChat)
   const turn = useRef<HTMLDivElement>(null)
   // Último turno = último mensaje del usuario + lo que vino después (estilo ChatGPT).
@@ -696,7 +721,12 @@ function Chat({
             />
             <div className="flex items-center gap-0.5 [&_button]:max-md:h-11">
               <div className="shrink-0 [&_button]:max-md:size-11">
-                <AttachMenu caps={caps} onPick={(p) => setPicked((l) => addPicked(l, p))} />
+                <AttachMenu
+                  caps={caps}
+                  open={open}
+                  taken={taken}
+                  onPick={(p) => setPicked((l) => addPicked(l, p))}
+                />
               </div>
               {/* min-w-0 + truncate: en el sidebar angosto los pickers se recortan, nunca empujan Enviar. */}
               <div className="flex min-w-0 flex-1 items-center [&_button]:min-w-0 [&_button]:shrink [&>*]:min-w-0">

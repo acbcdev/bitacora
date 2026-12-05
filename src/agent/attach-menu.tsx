@@ -1,23 +1,30 @@
-import { useRef } from "react"
-import { Plus } from "lucide-react"
+import { useRef, useState } from "react"
+import { Paperclip, Plus, Search } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/core/ui/button"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
-  DropdownMenuTrigger,
-} from "@/core/ui/dropdown-menu"
+import { Popover, PopoverContent, PopoverTrigger } from "@/core/ui/popover"
 import { store } from "@/core/store"
-import { useSnapshot } from "@/core/lib/snapshot"
+import type { OpenContext } from "@/core/agent/prompt"
+import { ContextList, useContextList, type ContextOption } from "@/agent/context-list"
 import type { Caps } from "@/core/agent/capabilities"
 import { supportsVision, type Attachment } from "@/core/agent/attachments"
 import { ALL_HABITS, readFile, resolveRef, type AttachRef } from "@/agent/attachments"
 
 export type Picked = { label: string; attachment: Attachment }
+
+// Adjunto → clave `kind:id` de `rankContext`, para no volver a ofrecer lo ya adjuntado.
+export const takenKeys = (picked: Picked[]) =>
+  picked.flatMap(({ attachment: a }) => {
+    if (a.kind !== "text") return []
+    if (a.tag === "habitos") return ["habito:*"]
+    return a.tag === "nota" || a.tag === "notebook" || a.tag === "habito"
+      ? [`${a.tag}:${a.attrs.id}`]
+      : []
+  })
+
+// Opción del picker → referencia que sabe resolver `resolveRef`.
+export const toRef = (o: ContextOption): AttachRef =>
+  o.kind === "habito" && o.id === "*" ? ALL_HABITS : { kind: o.kind, id: o.id }
 
 // Un chip por referencia: re-elegir la misma no la duplica.
 export const addPicked = (list: Picked[], p: Picked) =>
@@ -38,17 +45,33 @@ export function usePickRef(onPick: (p: Picked) => void) {
   }
 }
 
-// El `+` del composer: referencias (nota/notebook/hábito) y archivos. Imágenes solo con visión.
-export function AttachMenu({ caps, onPick }: { caps?: Caps; onPick: (p: Picked) => void }) {
+// El `+` del composer: un picker con buscador (mismo que `@`) más archivos. Imágenes solo con visión.
+export function AttachMenu({
+  caps,
+  open,
+  taken,
+  onPick,
+}: {
+  caps?: Caps
+  open: OpenContext
+  taken: string[]
+  onPick: (p: Picked) => void
+}) {
   const fileInput = useRef<HTMLInputElement>(null)
+  const [on, setOn] = useState(false)
+  const [q, setQ] = useState("")
   const vision = supportsVision(caps)
-  const { data } = useSnapshot((s) => ({
-    nota: s.notes.filter((n) => n.kind === "note").map((n) => ({ id: n.id, label: n.title })),
-    notebook: s.notebooks.map((n) => ({ id: n.id, label: n.name })),
-    habito: s.habits.map((h) => ({ id: h.id, label: h.name })),
-  }))
-
+  const list = useContextList(open, q, taken, false)
   const pickRef = usePickRef(onPick)
+
+  function close() {
+    setOn(false)
+    setQ("")
+  }
+  function choose(o: ContextOption) {
+    void pickRef(toRef(o), o.label || "(sin título)")
+    close()
+  }
 
   async function pickFiles(files: FileList | null) {
     for (const f of files ?? []) {
@@ -61,12 +84,6 @@ export function AttachMenu({ caps, onPick }: { caps?: Caps; onPick: (p: Picked) 
     if (fileInput.current) fileInput.current.value = ""
   }
 
-  const groups = [
-    ["nota", "Nota"],
-    ["notebook", "Notebook"],
-    ["habito", "Hábito"],
-  ] as const
-
   return (
     <>
       <input
@@ -77,46 +94,46 @@ export function AttachMenu({ caps, onPick }: { caps?: Caps; onPick: (p: Picked) 
         accept={`text/*,.md,.csv,.json,.yml,.yaml,.ts,.tsx,.js,.jsx,.py,.sql${vision ? ",image/*" : ""}`}
         onChange={(e) => void pickFiles(e.target.files)}
       />
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
+      <Popover open={on} onOpenChange={(o) => (o ? setOn(true) : close())}>
+        <PopoverTrigger asChild>
           <Button variant="ghost" size="icon" aria-label="Adjuntar">
             <Plus />
           </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="start">
-          {groups.map(([kind, name]) => (
-            <DropdownMenuSub key={kind}>
-              <DropdownMenuSubTrigger disabled={!data?.[kind].length}>
-                {name}
-              </DropdownMenuSubTrigger>
-              <DropdownMenuSubContent className="max-h-64 overflow-y-auto">
-                {data?.[kind].map((x) => (
-                  <DropdownMenuItem
-                    key={x.id}
-                    onSelect={() => void pickRef({ kind, id: x.id }, x.label || "(sin título)")}
-                  >
-                    {x.label || "(sin título)"}
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenuSubContent>
-            </DropdownMenuSub>
-          ))}
-          <DropdownMenuItem
-            disabled={!data?.habito.length}
-            onSelect={() => void pickRef(ALL_HABITS, "Todos los hábitos")}
+        </PopoverTrigger>
+        <PopoverContent
+          side="top"
+          align="start"
+          className="h-80 w-96 max-w-[calc(100vw-1.5rem)] gap-0 rounded-xl p-0"
+        >
+          <div className="flex shrink-0 items-center gap-2 border-b px-3">
+            <Search className="size-4 text-muted-foreground" />
+            <input
+              autoFocus
+              aria-label="Buscar contexto"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              onKeyDown={(e) => list.onKeyDown(e, choose, close)}
+              placeholder="Buscar nota, notebook o hábito"
+              className="h-10 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
+            />
+          </div>
+          <ContextList list={list} onPick={choose} />
+          <button
+            type="button"
+            onClick={() => {
+              close()
+              fileInput.current?.click()
+            }}
+            className="flex shrink-0 items-center gap-3 border-t px-4 py-2.5 text-left text-sm hover:bg-muted"
           >
-            Todos los hábitos
-          </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => fileInput.current?.click()}>
+            <Paperclip className="size-4 text-muted-foreground" />
             Archivo{vision ? " o imagen" : ""}…
-          </DropdownMenuItem>
-          {!vision && (
-            <span className="block px-2 py-1.5 text-xs text-muted-foreground">
-              Imágenes deshabilitadas: el modelo no tiene visión
-            </span>
-          )}
-        </DropdownMenuContent>
-      </DropdownMenu>
+            {!vision && (
+              <span className="ml-auto text-xs text-muted-foreground">sin visión: solo texto</span>
+            )}
+          </button>
+        </PopoverContent>
+      </Popover>
     </>
   )
 }

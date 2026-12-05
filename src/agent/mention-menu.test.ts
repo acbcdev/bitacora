@@ -1,5 +1,5 @@
 import { findMention } from "@/agent/mention-menu"
-import { addPicked } from "@/agent/attach-menu"
+import { addPicked, takenKeys } from "@/agent/attach-menu"
 
 test("@ al inicio o tras espacio abre el menú con la búsqueda hasta el caret", () => {
   expect(findMention("@", 1)).toEqual({ query: "", start: 0 })
@@ -20,4 +20,18 @@ test("addPicked no duplica el mismo adjunto", () => {
     attachment: { kind: "text" as const, tag: "habitos", attrs: {}, body: "x" },
   }
   expect(addPicked(addPicked([], p), { ...p })).toHaveLength(1)
+})
+
+test("takenKeys: lo adjuntado se identifica igual que las opciones del picker", () => {
+  const text = (tag: string, attrs: Record<string, string>) => ({
+    label: tag,
+    attachment: { kind: "text" as const, tag, attrs, body: "" },
+  })
+  expect(
+    takenKeys([
+      text("nota", { id: "n1" }),
+      text("habitos", {}),
+      text("archivo", { nombre: "a.md" }),
+    ]),
+  ).toEqual(["nota:n1", "habito:*"])
 })
