@@ -1,5 +1,6 @@
 import { Button } from "@/core/ui/button"
 import { useSidebarCollapsed } from "@/core/lib/hooks/use-sidebar-collapsed"
+import { useTheme } from "@/core/lib/hooks/use-theme"
 import { ToggleGroup, ToggleGroupItem } from "@/core/ui/toggle-group"
 import { RadiusPicker, ThemeSegment } from "@/settings/controls"
 import { Block, Group, Page, Row } from "@/settings/ui"
@@ -29,13 +30,8 @@ function Preview() {
   )
 }
 
-export function AppearancePage({
-  dark,
-  onToggleTheme,
-}: {
-  dark: boolean
-  onToggleTheme: () => void
-}) {
+export function AppearancePage() {
+  const [dark, toggleTheme] = useTheme()
   const [collapsed, setCollapsed] = useSidebarCollapsed()
   return (
     <Page title="Apariencia" desc="Cómo se ve la app. Los cambios se aplican al instante.">
@@ -46,7 +42,7 @@ export function AppearancePage({
       </Group>
       <Group title="Tema">
         <Row label="Modo" desc="Se guarda en este navegador.">
-          <ThemeSegment dark={dark} onToggle={onToggleTheme} />
+          <ThemeSegment dark={dark} onToggle={toggleTheme} />
         </Row>
         <Row label="Radio de borde" desc="Qué tan redondeadas son las cards, inputs y menús." stack>
           <RadiusPicker />

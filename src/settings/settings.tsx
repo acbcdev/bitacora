@@ -37,18 +37,10 @@ function Item({ value, icon, children }: { value: string; icon: ReactNode; child
   )
 }
 
-export function Settings({
-  onClose,
-  dark,
-  onToggleTheme,
-}: {
-  onClose: () => void
-  dark: boolean
-  onToggleTheme: () => void
-}) {
+export function Settings({ onClose }: { onClose: () => void }) {
   const [page, setPage] = useState("appearance")
   const pages: Record<string, ReactNode> = {
-    appearance: <AppearancePage dark={dark} onToggleTheme={onToggleTheme} />,
+    appearance: <AppearancePage />,
     habits: <HabitsPage />,
     providers: <ProvidersPage />,
     model: <ModelPage go={setPage} />,

@@ -22,6 +22,7 @@ import { readSample, saveSample } from "@/core/lib/sample"
 import { store } from "@/core/store"
 import { CHATS_KEY, chatTitle, parseChats } from "@/core/agent/chats"
 import { useStored } from "@/core/lib/hooks/use-stored"
+import { useTheme } from "@/core/lib/hooks/use-theme"
 import { NotebookIcon } from "@/notebooks/notebook-icon"
 import { MiniTimer } from "@/habits/mini-timer"
 import { toggleNotebookDone, useUpdateNotebook } from "@/notebooks/notebooks.api"
@@ -92,8 +93,6 @@ export function Sidebar({
   notebooks,
   loading,
   email,
-  dark,
-  onToggleTheme,
   onLogout,
   onSettings,
   onSearch,
@@ -101,12 +100,11 @@ export function Sidebar({
   notebooks: Notebook[]
   loading: boolean
   email: string
-  dark: boolean
-  onToggleTheme: () => void
   onLogout: () => void
   onSettings: () => void
   onSearch: () => void
 }) {
+  const [dark, toggleTheme] = useTheme()
   const pinnedIds = usePinnedNotebookIds()
   const { pinned, active, recent } = sidebarNotebookGroups(notebooks, pinnedIds)
   const sample = readSample().sidebar
@@ -159,8 +157,6 @@ export function Sidebar({
       <MobileDrawer
         notebooks={notebooks}
         email={email}
-        dark={dark}
-        onToggleTheme={onToggleTheme}
         onLogout={onLogout}
         onSettings={onSettings}
       />
@@ -298,7 +294,7 @@ export function Sidebar({
                 </DropdownMenuTrigger>
                 {/* Se abre hacia arriba/al lado según el lado libre: al pie del sidebar no hay espacio abajo. */}
                 <DropdownMenuContent side="top" align="start" sideOffset={8} className="w-56">
-                  <DropdownMenuItem onClick={onToggleTheme}>
+                  <DropdownMenuItem onClick={toggleTheme}>
                     <ThemeIcon />
                     {themeLabel}
                   </DropdownMenuItem>
