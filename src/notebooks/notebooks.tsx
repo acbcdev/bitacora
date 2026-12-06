@@ -10,7 +10,7 @@ import { NotebookPagination } from "@/notebooks/notebook-pagination"
 import { NotebookTable } from "@/notebooks/notebook-table"
 import { NotebookToolbar } from "@/notebooks/notebook-toolbar"
 import { NotebookCardsSkeleton } from "@/core/components/skeletons"
-import { forceLoading, saveSample } from "@/core/lib/sample"
+import { forceLoading, useSaveSample } from "@/core/lib/sample"
 import { useIsMobile } from "@/core/lib/hooks/use-mobile"
 import { useSafeHotkeys } from "@/core/lib/hooks/use-safe-hotkeys"
 import {
@@ -59,9 +59,7 @@ export function Notebooks({ embed, hotkeys = !embed }: { embed?: boolean; hotkey
   // en server no hay una lista completa en cliente contra la cual comparar.
   const filtering = !!filters.debouncedQ || filters.status !== "todos"
   // Filas de la última carga sin filtrar, para dimensionar el skeleton (sample.ts).
-  useEffect(() => {
-    if (data && !filtering) saveSample({ notebooks: Math.min(data.total, pageSize) })
-  }, [data, filtering, pageSize])
+  useSaveSample(!!data && !filtering, { notebooks: Math.min(data?.total ?? 0, pageSize) })
 
   // Borrar el último notebook de la última página la deja vacía: retroceder en vez de mostrar nada.
   useEffect(() => {
