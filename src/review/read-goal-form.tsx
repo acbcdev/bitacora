@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react"
 import { Button } from "@/core/ui/button"
 import { Input } from "@/core/ui/input"
+import { useDebounced } from "@/core/lib/hooks/use-debounced"
 import { useSnapshot } from "@/core/lib/snapshot"
 import { readGoal } from "@/core/store/derive"
 import { useSaveHabit } from "@/habits/habits.api"
@@ -17,14 +18,11 @@ export function ReadGoalForm() {
 
   // Con meta ya creada se guarda solo, 800ms después de dejar de tipear. Sin meta (onboarding)
   // queda el botón: crear es una decisión, editar no.
+  const settled = useDebounced(target, 800)
   useEffect(() => {
-    if (!goal || value === null || target === goal.target) return
-    const t = setTimeout(
-      () => mutate({ id: goal.habit.id, target }, { onSuccess: () => setValue(null) }),
-      800,
-    )
-    return () => clearTimeout(t)
-  }, [goal, value, target, mutate])
+    if (!goal || value === null || settled !== target || settled === goal.target) return
+    mutate({ id: goal.habit.id, target: settled }, { onSuccess: () => setValue(null) })
+  }, [goal, value, target, settled, mutate])
 
   return (
     <form
