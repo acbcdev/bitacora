@@ -50,6 +50,8 @@ const Note = lazy(() => import("@/notes/note").then((m) => ({ default: m.Note })
 const Login = lazy(() => import("@/login/login").then((m) => ({ default: m.Login })))
 const Settings = lazy(() => import("@/settings/settings").then((m) => ({ default: m.Settings })))
 
+type Overlay = "palette" | "cheat" | "settings" | "habits-list" | "habits-new" | null
+
 export function App() {
   const [user, setUser] = useState<AuthUser | null>(null)
   const [loading, setLoading] = useState(true)
@@ -103,9 +105,10 @@ function Shell({ user }: { user: AuthUser }) {
   const noteOpen = !!(inNote || inStandaloneNote)
   const createNote = useCreateNote()
 
-  const [palette, setPalette] = useState(false)
-  const [cheat, setCheat] = useState(false)
-  const [settings, setSettings] = useState(false)
+  // Un solo modal a la vez. El Agente NO entra: es un panel persistente que convive con los modales
+  // (⌘K o Ajustes con el panel abierto no lo cierran).
+  const [overlay, setOverlay] = useState<Overlay>(null)
+  const toggleOverlay = (o: NonNullable<Overlay>) => setOverlay((cur) => (cur === o ? null : o))
   const [agentOpen, setAgentOpen] = useState(false)
   const [pending, setPending] = useState<Picked[]>([])
   const {
@@ -116,7 +119,6 @@ function Shell({ user }: { user: AuthUser }) {
     setDialogNote,
     setDialogUi,
   } = useDialogState()
-  const [habitsDialog, setHabitsDialog] = useState<"list" | "new" | null>(null)
   const scroller = useRef<HTMLElement>(null)
   const [collapsed, setCollapsed] = useSidebarCollapsed()
   const [dark, setDark] = useState(() => document.documentElement.classList.contains("dark"))
@@ -154,13 +156,13 @@ function Shell({ user }: { user: AuthUser }) {
 
   // Teclado global: ⌘K, ? y la secuencia G+H / G+C. Space/←/→ son de cada pantalla.
   // ⌘K funciona incluso dentro de inputs/contenteditable, el resto no (default de la lib).
-  useHotkeys("mod+k", () => setPalette((p) => !p), {
+  useHotkeys("mod+k", () => toggleOverlay("palette"), {
     enableOnFormTags: true,
     enableOnContentEditable: true,
     preventDefault: true,
   })
   // "slash", no "/": la lib matchea por tecla física (e.code), no por e.key.
-  useHotkeys("mod+slash", () => setCheat((c) => !c), {
+  useHotkeys("mod+slash", () => toggleOverlay("cheat"), {
     enableOnFormTags: true,
     enableOnContentEditable: true,
     preventDefault: true,
@@ -178,7 +180,7 @@ function Shell({ user }: { user: AuthUser }) {
     preventDefault: true,
   })
   // ⌘, es la tecla de "preferencias" en macOS y la que todo el mundo prueba primero.
-  useHotkeys("mod+comma", () => setSettings((s) => !s), {
+  useHotkeys("mod+comma", () => toggleOverlay("settings"), {
     enableOnFormTags: true,
     enableOnContentEditable: true,
     preventDefault: true,
@@ -204,14 +206,14 @@ function Shell({ user }: { user: AuthUser }) {
         group: "Acciones",
         label: "Nuevo hábito",
         icon: <Target />,
-        run: () => setHabitsDialog("new"),
+        run: () => setOverlay("habits-new"),
       },
       {
         group: "Acciones",
         label: "Hábitos",
         hint: "gestionar",
         icon: <Target />,
-        run: () => setHabitsDialog("list"),
+        run: () => setOverlay("habits-list"),
       },
       ...(notebookId
         ? [
@@ -275,14 +277,14 @@ function Shell({ user }: { user: AuthUser }) {
         label: "Atajos de teclado",
         kbd: mod("/"),
         icon: <Command />,
-        run: () => setCheat(true),
+        run: () => setOverlay("cheat"),
       },
       {
         group: "Vista",
         label: "Ajustes",
         kbd: mod(","),
         icon: <SettingsIcon />,
-        run: () => setSettings(true),
+        run: () => setOverlay("settings"),
       },
       {
         group: "Cuenta",
@@ -301,7 +303,7 @@ function Shell({ user }: { user: AuthUser }) {
         value={{
           open: agentOpen,
           setOpen: setAgentOpen,
-          openSettings: () => setSettings(true),
+          openSettings: () => setOverlay("settings"),
           pending,
           clearPending: () => setPending([]),
           dialogNote,
@@ -340,8 +342,8 @@ function Shell({ user }: { user: AuthUser }) {
               dark={dark}
               onToggleTheme={() => toggleTheme()}
               onLogout={() => store.auth.signOut()}
-              onSettings={() => setSettings(true)}
-              onSearch={() => setPalette(true)}
+              onSettings={() => setOverlay("settings")}
+              onSearch={() => setOverlay("palette")}
             />
           )}
           <main
@@ -356,8 +358,8 @@ function Shell({ user }: { user: AuthUser }) {
               <MobileBar
                 scroller={scroller}
                 home={pathname === "/"}
-                onHabits={() => setHabitsDialog("list")}
-                onNewHabit={() => setHabitsDialog("new")}
+                onHabits={() => setOverlay("habits-list")}
+                onNewHabit={() => setOverlay("habits-new")}
                 onNewNotebook={() => navigate("/?new=1")}
               />
             )}
@@ -399,7 +401,7 @@ function Shell({ user }: { user: AuthUser }) {
             <MobileDock
               scroller={scroller}
               home={pathname === "/"}
-              onSearch={() => setPalette(true)}
+              onSearch={() => setOverlay("palette")}
               onAgent={notebookId ? undefined : () => setAgentOpen(true)}
             />
           )}
@@ -407,19 +409,21 @@ function Shell({ user }: { user: AuthUser }) {
           {jumps.map(([n, c]) => (
             <NotebookHotkey key={n} n={n} id={c.id} />
           ))}
-          {palette && <CommandPalette onClose={() => setPalette(false)} actions={actions()} />}
-          {cheat && <Cheatsheet onClose={() => setCheat(false)} />}
-          {settings && (
+          {overlay === "palette" && (
+            <CommandPalette onClose={() => setOverlay(null)} actions={actions()} />
+          )}
+          {overlay === "cheat" && <Cheatsheet onClose={() => setOverlay(null)} />}
+          {overlay === "settings" && (
             <Suspense fallback={null}>
               <Settings
-                onClose={() => setSettings(false)}
+                onClose={() => setOverlay(null)}
                 dark={dark}
                 onToggleTheme={() => toggleTheme()}
               />
             </Suspense>
           )}
-          {habitsDialog && (
-            <HabitsDialog startNew={habitsDialog === "new"} onClose={() => setHabitsDialog(null)} />
+          {(overlay === "habits-list" || overlay === "habits-new") && (
+            <HabitsDialog startNew={overlay === "habits-new"} onClose={() => setOverlay(null)} />
           )}
           <Toaster
             theme={dark ? "dark" : "light"}
