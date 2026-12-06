@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState, type RefObject } from "react"
+import { useEffect, useEffectEvent, useRef, useState, type RefObject } from "react"
 import { Link } from "react-router-dom"
 import { Bot, House, LayoutList, Menu, Plus, Search } from "lucide-react"
+import { useEventListener } from "@/core/lib/hooks/use-event-listener"
 import { cn } from "@/core/lib/utils"
 import { useSnapshot } from "@/core/lib/snapshot"
 import { dailyCompliance } from "@/core/store/derive"
@@ -23,31 +24,30 @@ function useSection(
 ) {
   const [section, setSection] = useState<Section>("repaso")
   const [stuck, setStuck] = useState(false)
+  const calc = useEffectEvent(() => {
+    const main = scroller.current
+    if (!main) return
+    const heads = [...main.querySelectorAll<HTMLElement>("[data-section]")].map((e) => ({
+      section: e.dataset.section as Section,
+      top: e.getBoundingClientRect().top,
+    }))
+    const barBottom = bar.current?.getBoundingClientRect().bottom ?? 0
+    setSection(currentSection(heads, switchLine(barBottom, main.getBoundingClientRect().bottom)))
+    setStuck(main.scrollTop > 4)
+  })
   useEffect(() => {
     const main = scroller.current
     if (!main || !on) {
       setSection("repaso")
       return
     }
-    const calc = () => {
-      const heads = [...main.querySelectorAll<HTMLElement>("[data-section]")].map((e) => ({
-        section: e.dataset.section as Section,
-        top: e.getBoundingClientRect().top,
-      }))
-      const barBottom = bar.current?.getBoundingClientRect().bottom ?? 0
-      setSection(currentSection(heads, switchLine(barBottom, main.getBoundingClientRect().bottom)))
-      setStuck(main.scrollTop > 4)
-    }
     calc()
-    main.addEventListener("scroll", calc, { passive: true })
     // El contenido carga async y cambia de alto: recalcular cuando cambia.
     const ro = new ResizeObserver(calc)
     for (const c of main.children) ro.observe(c)
-    return () => {
-      main.removeEventListener("scroll", calc)
-      ro.disconnect()
-    }
-  }, [scroller, bar, on])
+    return () => ro.disconnect()
+  }, [scroller, on])
+  useEventListener(scroller, "scroll", () => calc(), { passive: true, enabled: on })
   return { section, stuck }
 }
 

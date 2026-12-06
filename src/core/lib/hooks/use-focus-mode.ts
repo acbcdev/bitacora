@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react"
+import { useEventListener } from "@/core/lib/hooks/use-event-listener"
 import { useLocation, useNavigate } from "react-router-dom"
 
 // Seam de focus mode (review de arquitectura 2026-09-23, ADR 0012 para Repaso): una sola fuente
@@ -25,13 +26,10 @@ export function useFocusMode() {
   useEffect(() => {
     if (focus) document.documentElement.requestFullscreen().catch(() => {})
     else if (document.fullscreenElement) void document.exitFullscreen()
-
-    function sync() {
-      if (!document.fullscreenElement) setFocus(false)
-    }
-    document.addEventListener("fullscreenchange", sync)
-    return () => document.removeEventListener("fullscreenchange", sync)
   }, [focus])
+  useEventListener(document, "fullscreenchange", () => {
+    if (!document.fullscreenElement) setFocus(false)
+  })
 
   const enter = useCallback(() => navigate({ pathname, search: "?focus=1" }), [navigate, pathname])
   const exit = useCallback(() => {

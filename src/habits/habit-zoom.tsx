@@ -1,4 +1,5 @@
-import { useEffect, type MouseEvent } from "react"
+import { useEffect, useRef, type MouseEvent } from "react"
+import { useEventListener } from "@/core/lib/hooks/use-event-listener"
 import { Dialog } from "radix-ui"
 import { Pause, Play } from "lucide-react"
 import { displayAmount, displayTarget } from "@/habits/habits"
@@ -36,18 +37,16 @@ export function HabitZoom({
       .then((l) => (lock = l))
       .catch(() => {})
 
-    let wasFull = false
-    function sync() {
-      if (document.fullscreenElement) wasFull = true
-      else if (wasFull) onClose()
-    }
-    document.addEventListener("fullscreenchange", sync)
     return () => {
-      document.removeEventListener("fullscreenchange", sync)
       if (document.fullscreenElement) void document.exitFullscreen()
       void lock?.release()
     }
-  }, [onClose])
+  }, [])
+  const wasFull = useRef(false)
+  useEventListener(document, "fullscreenchange", () => {
+    if (document.fullscreenElement) wasFull.current = true
+    else if (wasFull.current) onClose()
+  })
 
   const toggle = (e: MouseEvent) => {
     e.stopPropagation()

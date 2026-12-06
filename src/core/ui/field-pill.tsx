@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from "react"
+import { useRef, useState } from "react"
 import { ChevronDown } from "lucide-react"
 import { cn } from "@/core/lib/utils"
+import { useEventListener } from "@/core/lib/hooks/use-event-listener"
 import { useKey } from "@/core/lib/hooks/use-key"
 
 // Reemplaza al PillCombobox de Base UI: sin portal ni vars runtime (--available-height /
@@ -86,18 +87,18 @@ export function FieldPill({
   // Cerrar al click afuera: listener en document porque el click en otra parte del modal no
   // dispara blur útil (el input conserva el foco al clickar opciones). Lo tipeado se confirma:
   // click en "Guardar"/otro pill no borra lo escrito.
-  useEffect(() => {
-    if (!open) return
-    const close = (e: MouseEvent) => {
-      if (rootRef.current?.contains(e.target as Node)) return
+  useEventListener(
+    document,
+    "mousedown",
+    (e) => {
+      if (e.target instanceof Node && rootRef.current?.contains(e.target)) return
       const v = search?.trim()
       if (v) onChange(v)
       setSearch(null)
       setOpen(false)
-    }
-    document.addEventListener("mousedown", close)
-    return () => document.removeEventListener("mousedown", close)
-  }, [open, search, onChange])
+    },
+    { enabled: open },
+  )
 
   // Escape con dropdown abierto cierra el dropdown y el modal queda, descartando la búsqueda
   // (el valor confirmado no se toca).

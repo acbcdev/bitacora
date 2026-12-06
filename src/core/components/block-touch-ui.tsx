@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react"
+import { useEventListener } from "@/core/lib/hooks/use-event-listener"
 import {
   ArrowLeftIcon,
   CopyIcon,
@@ -27,18 +28,13 @@ const ROW =
 // Lo que el teclado deja visible: visualViewport mide el área útil; el resto de abajo es el teclado.
 function useKeyboardInset() {
   const [inset, setInset] = useState(0)
-  useEffect(() => {
-    const vv = window.visualViewport
-    if (!vv) return
-    const calc = () => setInset(Math.max(0, window.innerHeight - vv.height - vv.offsetTop))
-    calc()
-    vv.addEventListener("resize", calc)
-    vv.addEventListener("scroll", calc)
-    return () => {
-      vv.removeEventListener("resize", calc)
-      vv.removeEventListener("scroll", calc)
-    }
-  }, [])
+  const vv = window.visualViewport
+  const calc = () => {
+    if (vv) setInset(Math.max(0, window.innerHeight - vv.height - vv.offsetTop))
+  }
+  useEffect(calc, [vv])
+  useEventListener(vv, "resize", calc)
+  useEventListener(vv, "scroll", calc)
   return inset
 }
 

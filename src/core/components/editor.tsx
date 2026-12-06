@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useImperativeHandle, useRef, useState } from "react"
+import { useCallback, useImperativeHandle, useRef, useState } from "react"
 import type { Ref } from "react"
+import { useEventListener } from "@/core/lib/hooks/use-event-listener"
 import { useKey } from "@/core/lib/hooks/use-key"
 import { useLatest } from "@/core/lib/hooks/use-latest"
 import { EditorContent, ReactNodeViewRenderer, useEditor } from "@tiptap/react"
@@ -377,23 +378,16 @@ export function Editor({
   // Delegación DOM: click en <img> dentro de ProseMirror abre lightbox.
   // Complementa handleClickOn: en jsdom handleClickOn no siempre dispara con fireEvent,
   // y además cubre imágenes renderizadas fuera de la gestión de ProseMirror (fallback).
-  useEffect(() => {
-    const el = host.current
-    if (!el) return
-    const handler = (e: MouseEvent) => {
-      const target = e.target as HTMLElement | null
-      const img = target?.closest("img") as HTMLImageElement | null
-      if (!img || !el.contains(img)) return
-      if (!img.closest(".ProseMirror")) return
-      const src = img.getAttribute("src")
-      if (!src) return
-      const alt = img.getAttribute("alt") ?? undefined
-      e.preventDefault()
-      openLightboxRef.current(src, alt)
-    }
-    el.addEventListener("click", handler)
-    return () => el.removeEventListener("click", handler)
-  }, [openLightboxRef])
+  useEventListener(host, "click", (e) => {
+    const img = e.target instanceof Element ? e.target.closest("img") : null
+    if (!img || !host.current?.contains(img)) return
+    if (!img.closest(".ProseMirror")) return
+    const src = img.getAttribute("src")
+    if (!src) return
+    const alt = img.getAttribute("alt") ?? undefined
+    e.preventDefault()
+    openLightboxRef.current(src, alt)
+  })
 
   useImperativeHandle(
     ref,

@@ -1,4 +1,5 @@
-import { useEffect, useRef, type ReactElement, type ReactNode } from "react"
+import { useRef, type ReactElement, type ReactNode } from "react"
+import { useEventListener } from "@/core/lib/hooks/use-event-listener"
 import { Editor } from "@/core/components/editor"
 import type { EditorHandle } from "@/core/components/editor"
 import { useTypeToFocus } from "@/notes/use-type-to-focus"
@@ -64,27 +65,25 @@ export function NoteBody({
   // adentro del título o el editor: título vacío -> título/body como arriba; título con texto
   // -> todo el paste al body. El evento "paste" nativo burbujea a document igual, por eso se
   // ignora acá si ya lo agarró el textarea o el editor (tienen su propio onPaste).
-  useEffect(() => {
-    function onGlobalPaste(e: ClipboardEvent) {
-      const target = e.target as HTMLElement | null
-      if (target?.closest("input, textarea, [contenteditable], .tiptap-host")) return
-      const text = e.clipboardData?.getData("text/plain")
-      if (!text) return
+  useEventListener(document, "paste", (e) => {
+    if (
+      e.target instanceof Element &&
+      e.target.closest("input, textarea, [contenteditable], .tiptap-host")
+    )
+      return
+    const text = e.clipboardData?.getData("text/plain")
+    if (!text) return
 
-      e.preventDefault()
-      if (title.trim() !== "") {
-        editorRef.current?.insertMarkdownAtStart(text)
-        return
-      }
-      const [first, ...rest] = text.split("\n")
-      onTitleChange(first.trim())
-      const body = rest.join("\n").trim()
-      if (body) editorRef.current?.insertMarkdownAtStart(body)
+    e.preventDefault()
+    if (title.trim() !== "") {
+      editorRef.current?.insertMarkdownAtStart(text)
+      return
     }
-
-    document.addEventListener("paste", onGlobalPaste)
-    return () => document.removeEventListener("paste", onGlobalPaste)
-  }, [title, onTitleChange])
+    const [first, ...rest] = text.split("\n")
+    onTitleChange(first.trim())
+    const body = rest.join("\n").trim()
+    if (body) editorRef.current?.insertMarkdownAtStart(body)
+  })
 
   if (!note) return null
 

@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react"
+import { useCallback, useRef, useState } from "react"
+import { useEventListener } from "@/core/lib/hooks/use-event-listener"
 import { useKey } from "@/core/lib/hooks/use-key"
 import { Dialog as DialogPrimitive } from "radix-ui" // misma primitive que shadcn/ui Dialog; se usa directo para fullscreen sin card/ring de DialogContent
 import {
@@ -164,17 +165,17 @@ export function EditorLightbox({
     },
     { enabled: open },
   )
-  const onWheel = useEffectEvent((e: WheelEvent) => {
-    // ctrl+wheel y pinch de trackpad (llega como wheel+ctrlKey) = zoom; wheel normal = scroll nativo.
-    if (!e.ctrlKey) return
-    e.preventDefault()
-    setZoom(scale * (e.deltaY < 0 ? 1.1 : 1 / 1.1))
-  })
-  useEffect(() => {
-    if (!viewport) return
-    viewport.addEventListener("wheel", onWheel, { passive: false })
-    return () => viewport.removeEventListener("wheel", onWheel)
-  }, [viewport])
+  useEventListener(
+    viewport,
+    "wheel",
+    (e) => {
+      // ctrl+wheel y pinch de trackpad (llega como wheel+ctrlKey) = zoom; wheel normal = scroll nativo.
+      if (!e.ctrlKey) return
+      e.preventDefault()
+      setZoom(scale * (e.deltaY < 0 ? 1.1 : 1 / 1.1))
+    },
+    { passive: false },
+  )
 
   const onTouchStart = (e: React.TouchEvent) => {
     // SAFETY: React.TouchEvent ya tipa touches/changedTouches (TouchList de DOM); clientX sale
