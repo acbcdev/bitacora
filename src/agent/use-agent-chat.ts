@@ -25,14 +25,15 @@ export function useAgentChat(provider: ProviderConfig, modelId: string) {
   const [messages, setMessages] = useState<ModelMessage[]>([])
   const [chatId, setChatId] = useState<string>(() => crypto.randomUUID())
   const raw = useStored(CHATS_KEY)
+  // chats/load/openChat siguen memoizados: openChat es dep de un efecto en useChatRoute.
   const chats = useMemo(() => parseChats(raw), [raw])
   // Chats borrados: un turno en vuelo no debe resucitarlos al terminar.
   const deleted = useRef(new Set<string>())
-  const persist = useCallback((id: string, msgs: ModelMessage[], meter?: Meter) => {
+  function persist(id: string, msgs: ModelMessage[], meter?: Meter) {
     if (deleted.current.has(id)) return
     const prev = parseChats(localStorage.getItem(CHATS_KEY))
     setStored(CHATS_KEY, JSON.stringify(upsertChat(prev, id, msgs, Date.now(), meter)))
-  }, [])
+  }
   const [busy, setBusy] = useState(false)
   // Qué hace el Agente ahora: null = el modelo piensa; si no, el riesgo de la tool en curso.
   const [tool, setTool] = useState<AgentTool["risk"] | null>(null)
@@ -50,149 +51,133 @@ export function useAgentChat(provider: ProviderConfig, modelId: string) {
     status: "pending" | "applied" | "discarded"
   } | null>(null)
   // La pila de undo vive con el hilo: "Nuevo chat" y recargar la pierden.
-  const session = useMemo(() => createSession(store), [])
+  // useState lazy: se crea una sola vez (useMemo es solo una pista, React puede descartarla).
+  const [session] = useState(() => createSession(store))
   const [undoable, setUndoable] = useState<string[]>([])
   const [blocked, setBlocked] = useState<string[] | null>(null)
   // Anillo de contexto: último turno + tokens acumulados del chat. Persiste con el Chat.
   const [meter, setMeter] = useState<Meter | null>(null)
   const abort = useRef<AbortController | null>(null)
   const qc = useQueryClient()
-  const syncUndo = useCallback(
-    () => setUndoable(session.canUndo() ? session.last() : []),
-    [session],
-  )
+  const syncUndo = () => setUndoable(session.canUndo() ? session.last() : [])
   const approval = useApprovalLevel()
   const skills = useSkills()
 
-  const refresh = useCallback(() => {
+  function refresh() {
     void qc.invalidateQueries()
     notifyExternalWrite()
-  }, [qc])
+  }
 
   // Corre un turno sobre `next` (que ya termina en un mensaje del usuario).
-  const run = useCallback(
-    async (next: ModelMessage[], open: OpenContext) => {
-      setMessages(next)
-      persist(chatId, next)
-      setBusy(true)
-      setError(null)
-      setRetryable(false)
-      setMalformed(null)
-      setProposal(null)
-      const ctl = new AbortController()
-      abort.current = ctl
-      try {
-        const turn = await runTurn({
-          model: await createModel(provider, modelId),
-          store,
-          tools: agentTools,
-          messages: next,
-          open,
-          approval,
-          onTool: setTool,
-          onStream: setLive,
-          // Un paso cerrado: su texto ya está en los mensajes, el vivo arranca de cero.
-          onProgress: (progress) => {
-            setLive(NO_LIVE)
-            setMessages([...next, ...progress])
-          },
-          onApplied: (ops, inverse) => {
-            session.pushApplied(ops, inverse)
-            syncUndo()
-          },
-          abortSignal: ctl.signal,
-        })
-        // Borrado a mitad del turno: ni se persiste ni se pinta en el chat nuevo.
-        if (deleted.current.has(chatId)) return
-        const done = [...next, ...turn.messages]
-        const m: Meter = {
-          context: turn.context,
-          parts: turn.parts,
-          last: { input: turn.usage.input, output: turn.usage.output },
-          session: {
-            input: (meter?.session.input ?? 0) + turn.usage.input,
-            output: (meter?.session.output ?? 0) + turn.usage.output,
-          },
-        }
-        setMessages(done)
-        persist(chatId, done, m)
-        setMeter(m)
-        setLast(turn)
-        if (turn.finish === "malformed") setMalformed(turn.malformed ?? "")
-        if (turn.proposal) setProposal({ value: turn.proposal, status: "pending" })
-      } catch (e) {
-        if (deleted.current.has(chatId)) return // el abort del borrado no es un error
-        // Error crudo del Proveedor (401, CORS, red): el usuario necesita verlo tal cual.
-        setError(e instanceof Error ? e.message : String(e))
-        setRetryable(true)
-      } finally {
-        // Puede haber auto-aplicado escrituras: la UI relee.
-        refresh()
-        setTool(null)
-        setLive(NO_LIVE)
-        setBusy(false)
-      }
-    },
-    [chatId, persist, provider, modelId, approval, refresh, session, syncUndo, meter],
-  )
-
-  const send = useCallback(
-    async (text: string, open: OpenContext, attachments: Attachment[] = []) => {
-      // `/nombre args` expande el Skill como instrucción del turno; un `/foo` inexistente va como texto.
-      const hit = matchSkill(text, skills)
-      await run(
-        [
-          ...messages,
-          userMessage(text, attachments, hit ? { ...hit.skill, args: hit.args } : undefined),
-        ],
+  async function run(next: ModelMessage[], open: OpenContext) {
+    setMessages(next)
+    persist(chatId, next)
+    setBusy(true)
+    setError(null)
+    setRetryable(false)
+    setMalformed(null)
+    setProposal(null)
+    const ctl = new AbortController()
+    abort.current = ctl
+    try {
+      const turn = await runTurn({
+        model: await createModel(provider, modelId),
+        store,
+        tools: agentTools,
+        messages: next,
         open,
-      )
-    },
-    [messages, skills, run],
-  )
+        approval,
+        onTool: setTool,
+        onStream: setLive,
+        // Un paso cerrado: su texto ya está en los mensajes, el vivo arranca de cero.
+        onProgress: (progress) => {
+          setLive(NO_LIVE)
+          setMessages([...next, ...progress])
+        },
+        onApplied: (ops, inverse) => {
+          session.pushApplied(ops, inverse)
+          syncUndo()
+        },
+        abortSignal: ctl.signal,
+      })
+      // Borrado a mitad del turno: ni se persiste ni se pinta en el chat nuevo.
+      if (deleted.current.has(chatId)) return
+      const done = [...next, ...turn.messages]
+      const m: Meter = {
+        context: turn.context,
+        parts: turn.parts,
+        last: { input: turn.usage.input, output: turn.usage.output },
+        session: {
+          input: (meter?.session.input ?? 0) + turn.usage.input,
+          output: (meter?.session.output ?? 0) + turn.usage.output,
+        },
+      }
+      setMessages(done)
+      persist(chatId, done, m)
+      setMeter(m)
+      setLast(turn)
+      if (turn.finish === "malformed") setMalformed(turn.malformed ?? "")
+      if (turn.proposal) setProposal({ value: turn.proposal, status: "pending" })
+    } catch (e) {
+      if (deleted.current.has(chatId)) return // el abort del borrado no es un error
+      // Error crudo del Proveedor (401, CORS, red): el usuario necesita verlo tal cual.
+      setError(e instanceof Error ? e.message : String(e))
+      setRetryable(true)
+    } finally {
+      // Puede haber auto-aplicado escrituras: la UI relee.
+      refresh()
+      setTool(null)
+      setLive(NO_LIVE)
+      setBusy(false)
+    }
+  }
+
+  async function send(text: string, open: OpenContext, attachments: Attachment[] = []) {
+    // `/nombre args` expande el Skill como instrucción del turno; un `/foo` inexistente va como texto.
+    const hit = matchSkill(text, skills)
+    await run(
+      [
+        ...messages,
+        userMessage(text, attachments, hit ? { ...hit.skill, args: hit.args } : undefined),
+      ],
+      open,
+    )
+  }
 
   // Continuar un turno cortado (límite de pasos, detenido): un mensaje más del usuario.
-  const resume = useCallback((open: OpenContext) => send("Continuá", open), [send])
+  const resume = (open: OpenContext) => send("Continuá", open)
   // Reintentar tras un error: si el hilo termina en el mensaje del usuario se reenvía tal cual
   // (el modelo nunca llegó a contestar); si no, se le pide continuar.
-  const retry = useCallback(
-    (open: OpenContext) => (messages.at(-1)?.role === "user" ? run(messages, open) : resume(open)),
-    [messages, run, resume],
-  )
+  const retry = (open: OpenContext) =>
+    messages.at(-1)?.role === "user" ? run(messages, open) : resume(open)
 
-  const stop = useCallback(() => abort.current?.abort(), [])
+  const stop = () => abort.current?.abort()
 
   // `edited` = la Propuesta con los cuerpos que el usuario tocó en la pestaña Cambios.
-  const approve = useCallback(
-    async (edited?: Proposal) => {
-      if (proposal?.status !== "pending") return
-      try {
-        await session.apply(edited ?? proposal.value)
-        setProposal({ ...proposal, status: "applied" })
-        setBlocked(null)
-      } catch (e) {
-        setError(e instanceof Error ? e.message : String(e))
-      }
-      syncUndo()
-      // Aplicó total o parcialmente: la UI relee de todos modos.
-      refresh()
-    },
-    [proposal, refresh, session, syncUndo],
-  )
+  async function approve(edited?: Proposal) {
+    if (proposal?.status !== "pending") return
+    try {
+      await session.apply(edited ?? proposal.value)
+      setProposal({ ...proposal, status: "applied" })
+      setBlocked(null)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    }
+    syncUndo()
+    // Aplicó total o parcialmente: la UI relee de todos modos.
+    refresh()
+  }
 
-  const undo = useCallback(
-    async (force = false) => {
-      try {
-        const r: UndoResult = await session.undo({ force })
-        setBlocked(r.status === "changed" ? r.labels : null)
-      } catch (e) {
-        setError(e instanceof Error ? e.message : String(e))
-      }
-      syncUndo()
-      refresh()
-    },
-    [refresh, session, syncUndo],
-  )
+  async function undo(force = false) {
+    try {
+      const r: UndoResult = await session.undo({ force })
+      setBlocked(r.status === "changed" ? r.labels : null)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    }
+    syncUndo()
+    refresh()
+  }
 
   // Vacía lo efímero del hilo actual (undo, Propuesta) y carga mensajes + anillo dados.
   const load = useCallback(
@@ -212,7 +197,7 @@ export function useAgentChat(provider: ProviderConfig, modelId: string) {
     [session],
   )
 
-  const reset = useCallback((id: string = crypto.randomUUID()) => load(id, []), [load])
+  const reset = (id: string = crypto.randomUUID()) => load(id, [])
 
   // Cambiar de chat: no con el Agente ocupado ni con una Propuesta pendiente (se perdería).
   const canSwitch = !busy && proposal?.status !== "pending"
@@ -225,21 +210,18 @@ export function useAgentChat(provider: ProviderConfig, modelId: string) {
   )
 
   // Borrar: si era el activo pasa a uno nuevo.
-  const remove = useCallback(
-    (id: string) => {
-      deleted.current.add(id)
-      setStored(CHATS_KEY, JSON.stringify(chats.filter((c) => c.id !== id)))
-      if (id === chatId) {
-        abort.current?.abort()
-        reset()
-      }
-    },
-    [chats, chatId, reset],
-  )
+  function remove(id: string) {
+    deleted.current.add(id)
+    setStored(CHATS_KEY, JSON.stringify(chats.filter((c) => c.id !== id)))
+    if (id === chatId) {
+      abort.current?.abort()
+      reset()
+    }
+  }
 
-  const discard = useCallback(() => {
+  const discard = () => {
     if (proposal?.status === "pending") setProposal({ ...proposal, status: "discarded" })
-  }, [proposal])
+  }
 
   return {
     messages,
