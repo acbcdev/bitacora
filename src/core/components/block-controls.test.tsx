@@ -4,7 +4,7 @@ import { undo } from "@tiptap/pm/history"
 import { StreamedMock } from "@/agent/streamed-mock"
 import type { EditorView } from "@tiptap/pm/view"
 import { Editor } from "@/core/components/editor"
-import { blockLabel } from "@/core/components/block-controls"
+import { blockLabel } from "@/core/components/block-menu"
 import type { TiptapDoc } from "@/core/types/database"
 import { AgentUiContext, noopAgentUi } from "@/agent/agent-ui"
 
@@ -183,6 +183,29 @@ test("+ inserta un párrafo vacío debajo del bloque y enfoca", async () => {
   expect(view.state.selection.empty).toBe(true)
   expect(view.state.doc.resolve(view.state.selection.from).parent.type.name).toBe("paragraph")
   expect(view.state.doc.resolve(view.state.selection.from).parent.textContent).toBe("")
+})
+
+// Touch (glosario, Handle de bloque): el + además abre el Menú slash; el de desktop no (arriba).
+test("+ de la barra touch inserta debajo y abre el Menú slash", async () => {
+  const w = window.innerWidth
+  window.innerWidth = 390
+  try {
+    const { container } = render(
+      <Editor
+        content={{ type: "doc", content: [para("Uno"), para("Dos")] } as TiptapDoc}
+        touchBlocks
+      />,
+    )
+    const pm = await waitFor(() => container.querySelector<HTMLElement>(".ProseMirror")!)
+    const view = (pm as HTMLElement & { editor: { view: EditorView } }).editor.view
+    pm.focus()
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, 2)))
+    fireEvent.click(await screen.findByRole("button", { name: "Insertar bloque" }))
+    await waitFor(() => expect(view.state.doc.child(1).textContent).toBe("/"))
+    expect(view.state.doc.child(2).textContent).toBe("Dos")
+  } finally {
+    window.innerWidth = w
+  }
 })
 
 describe("menú del ⋮⋮", () => {

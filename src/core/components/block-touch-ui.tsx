@@ -9,13 +9,15 @@ import {
   TypeIcon,
 } from "lucide-react"
 import type { Editor } from "@tiptap/react"
-import { CONVERTS, duplicate } from "@/core/components/block-controls"
+import { CONVERTS } from "@/core/components/block-menu"
 import {
   blockPreview,
   currentBlock,
+  duplicate,
   insertBelow,
   removeBlock,
-} from "@/core/components/block-touch-actions"
+} from "@/core/components/block-ops"
+import type { BlockTarget } from "@/core/components/block-drag"
 import { Drawer, DrawerContent, DrawerDescription, DrawerTitle } from "@/core/ui/drawer"
 import { cn } from "@/core/lib/utils"
 
@@ -35,6 +37,11 @@ function useKeyboardInset() {
   useEventListener(vv, "resize", () => setInset(measureInset(vv)))
   useEventListener(vv, "scroll", () => setInset(measureInset(vv)))
   return inset
+}
+
+// "+" en touch: además abre el Menú slash tipeando "/" (sin teclado a mano, ahorra tipearlo).
+const insertWithSlash = (e: Editor, t: BlockTarget | null) => {
+  if (t && insertBelow(e, t)) e.commands.insertContent("/")
 }
 
 // Barra pegada arriba del teclado (como Notion). pointerdown preventDefault en toda la barra:
@@ -71,7 +78,11 @@ export function BlockBar({ editor }: { editor: Editor }) {
         </>
       ) : (
         <>
-          <button className={BTN} aria-label="Insertar bloque" onClick={() => insertBelow(editor)}>
+          <button
+            className={BTN}
+            aria-label="Insertar bloque"
+            onClick={() => insertWithSlash(editor, target)}
+          >
             <PlusIcon />
           </button>
           <button className={BTN} aria-label="Convertir en…" onClick={() => setConvert(true)}>
@@ -80,14 +91,14 @@ export function BlockBar({ editor }: { editor: Editor }) {
           <button
             className={BTN}
             aria-label="Duplicar bloque"
-            onClick={() => target && duplicate(editor)(target)}
+            onClick={() => target && duplicate(editor, target)}
           >
             <CopyIcon />
           </button>
           <button
             className={cn(BTN, "text-destructive")}
             aria-label="Borrar bloque"
-            onClick={() => removeBlock(editor)}
+            onClick={() => target && removeBlock(editor, target)}
           >
             <Trash2Icon />
           </button>
@@ -146,15 +157,15 @@ export function BlockSheet({
           ))}
         </div>
         <div className="border-t px-2 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
-          <button className={ROW} onClick={run(() => insertBelow(editor))}>
+          <button className={ROW} onClick={run(() => insertWithSlash(editor, target))}>
             <PlusIcon /> Insertar debajo
           </button>
-          <button className={ROW} onClick={run(() => target && duplicate(editor)(target))}>
+          <button className={ROW} onClick={run(() => target && duplicate(editor, target))}>
             <CopyIcon /> Duplicar
           </button>
           <button
             className={cn(ROW, "text-destructive [&_svg]:text-destructive")}
-            onClick={run(() => removeBlock(editor))}
+            onClick={run(() => target && removeBlock(editor, target))}
           >
             <Trash2Icon /> Borrar
           </button>

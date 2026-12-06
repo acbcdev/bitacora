@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react"
 import type { RefObject } from "react"
 import { DragHandle } from "@tiptap/extension-drag-handle-react"
-import { Node } from "@tiptap/pm/model"
 import type { Editor } from "@tiptap/react"
 import { GripVerticalIcon, PlusIcon } from "lucide-react"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/core/ui/dropdown-menu"
@@ -18,10 +17,7 @@ import {
 } from "@/core/components/block-drag"
 import { blockMenu } from "@/core/components/block-menu"
 import { useBlockSelection } from "@/core/components/block-selection"
-
-// API pública: los consumidores siguen importando de acá.
-export { isBlockPart, type BlockTarget } from "@/core/components/block-drag"
-export { CONVERTS, blockLabel, duplicate } from "@/core/components/block-menu"
+import { insertBelow } from "@/core/components/block-ops"
 
 // Bloques: + ⋮⋮ en el margen izquierdo del bloque hovered (spec historia 6, issue 05).
 // El drag (reordenar, rango multi-bloque, línea guía en drop) lo maneja el plugin oficial
@@ -72,14 +68,6 @@ export function BlockControls({
   const { selRef, addToSel, selectBlock } = useBlockSelection(editor, target)
   useHandleVisibility(editor, host, target, menuOpenRef)
 
-  const withTarget = (fn: (t: BlockTarget) => void) => () => {
-    const t = target.current
-    if (!t) return
-    // Un undo/edición externa puede borrar el bloque sin mover el mouse.
-    if (!t.node.eq(editor.state.doc.nodeAt(t.pos) ?? ({} as Node))) return
-    fn(t)
-  }
-
   return (
     <>
       {/* El wrapper del handle lo agrega el plugin a view.dom.parentElement (tiptap-host):
@@ -117,12 +105,7 @@ export function BlockControls({
             className={btnCls}
             onMouseDown={preventFocus}
             onDragStart={(e) => e.preventDefault()}
-            onClick={withTarget((t) => {
-              // insertContentAt deja el cursor en el párrafo nuevo (after + 1 a mano fallaba
-              // debajo de un ítem: el párrafo parte la lista y queda un nivel más afuera).
-              const after = t.pos + t.node.nodeSize
-              editor.chain().insertContentAt(after, { type: "paragraph" }).focus().run()
-            })}
+            onClick={() => target.current && insertBelow(editor, target.current)}
           >
             <PlusIcon className="size-4.5" />
           </button>

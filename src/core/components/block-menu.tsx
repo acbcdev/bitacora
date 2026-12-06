@@ -1,5 +1,5 @@
 import type { ReactNode } from "react"
-import { Node } from "@tiptap/pm/model"
+import type { Node } from "@tiptap/pm/model"
 import type { Editor } from "@tiptap/react"
 import {
   ClipboardIcon,
@@ -35,6 +35,7 @@ import type { Picked } from "@/agent/attach-menu"
 import { parseAgentSettings, PROVIDER_KEY, resolveSkillModel } from "@/core/agent/provider"
 import { editEmptyMath } from "@/core/components/ecuacion"
 import type { BlockTarget } from "@/core/components/block-drag"
+import { duplicate, isLive, removeBlock } from "@/core/components/block-ops"
 
 const itemIcon = "size-4 text-fg-secondary"
 
@@ -134,14 +135,6 @@ const rangeOf = (t: BlockTarget) => ({
   to: t.pos + t.node.nodeSize - 1,
 })
 
-// Duplicar = clone del nodo vía JSON + insert debajo (mismo build propio de la spec).
-export function duplicate(editor: Editor) {
-  return (t: { node: Node; pos: number }) => {
-    const clone = Node.fromJSON(editor.state.schema, t.node.toJSON())
-    editor.view.dispatch(editor.view.state.tr.insert(t.pos + t.node.nodeSize, clone))
-  }
-}
-
 // Header del menú (estilo Notion): tipo del bloque. Nodo sin entrada → sin header.
 const BLOCK_LABELS: Record<string, string> = {
   paragraph: "Párrafo",
@@ -196,9 +189,8 @@ export function blockMenu(
   ask: (p: Picked) => void,
   sel: BlockTarget[] = [],
 ): ReactNode {
-  const staleAny = (bs: BlockTarget[]) =>
-    bs.some((b) => !b.node.eq(editor.state.doc.nodeAt(b.pos) ?? ({} as Node)))
-  const stale = () => staleAny([t])
+  const staleAny = (bs: BlockTarget[]) => bs.some((b) => !isLive(editor, b))
+  const stale = () => !isLive(editor, t)
   const multi = sel.length > 1
   // El set del multi-select puede estar en cualquier orden; el diff y el tr van en orden de doc.
   const blocks = multi ? sel.toSorted((a, b) => a.pos - b.pos) : [t]
@@ -229,12 +221,7 @@ export function blockMenu(
           ))}
         </DropdownMenuSubContent>
       </DropdownMenuSub>
-      <DropdownMenuItem
-        onSelect={() => {
-          if (stale()) return
-          duplicate(editor)(t)
-        }}
-      >
+      <DropdownMenuItem onSelect={() => duplicate(editor, t)}>
         <CopyIcon className={itemIcon} /> Duplicar
         <DropdownMenuShortcut>⌘D</DropdownMenuShortcut>
       </DropdownMenuItem>
@@ -246,12 +233,7 @@ export function blockMenu(
       >
         <ClipboardIcon className={itemIcon} /> Copiar
       </DropdownMenuItem>
-      <DropdownMenuItem
-        onSelect={() => {
-          if (stale()) return
-          editor.view.dispatch(editor.view.state.tr.delete(t.pos, t.pos + t.node.nodeSize))
-        }}
-      >
+      <DropdownMenuItem onSelect={() => removeBlock(editor, t)}>
         <Trash2Icon className={itemIcon} /> Eliminar
         <DropdownMenuShortcut>Del</DropdownMenuShortcut>
       </DropdownMenuItem>

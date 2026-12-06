@@ -3,14 +3,9 @@ import { GripVerticalIcon } from "lucide-react"
 import { Plugin, PluginKey } from "@tiptap/pm/state"
 import { Decoration, DecorationSet } from "@tiptap/pm/view"
 import { useEditorState, type Editor } from "@tiptap/react"
-import type { BlockTarget } from "@/core/components/block-controls"
-import {
-  currentBlock,
-  dropSlots,
-  moveBlock,
-  selectBlockAt,
-} from "@/core/components/block-touch-actions"
-import type { DropSlot } from "@/core/components/block-touch-actions"
+import type { BlockTarget } from "@/core/components/block-drag"
+import { currentBlock, dropSlots, moveBlock, selectBlockAt } from "@/core/components/block-ops"
+import type { DropSlot } from "@/core/components/block-ops"
 import { BlockBar, BlockSheet } from "@/core/components/block-touch-ui"
 import { trackPointer } from "@/core/lib/track-pointer"
 

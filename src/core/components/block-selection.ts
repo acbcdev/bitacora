@@ -1,11 +1,12 @@
 import { useEffect, useRef } from "react"
 import { NodeRangeSelection } from "@tiptap/extension-node-range"
-import { Node } from "@tiptap/pm/model"
+import type { Node } from "@tiptap/pm/model"
 import { Plugin, PluginKey } from "@tiptap/pm/state"
 import type { Selection, Transaction } from "@tiptap/pm/state"
 import { Decoration, DecorationSet } from "@tiptap/pm/view"
 import type { Editor } from "@tiptap/react"
 import type { BlockTarget } from "@/core/components/block-drag"
+import { isLive } from "@/core/components/block-ops"
 
 // Key de las decoraciones del multi-select de bloques (compartido plugin/componente).
 export const selDecoKey = new PluginKey("blockSelDeco")
@@ -39,7 +40,7 @@ export function useBlockSelection(editor: Editor, target: { current: BlockTarget
   // sobre él (drag/bubble del plugin). Idempotente; valida contra el doc vivo (un undo
   // puede borrar el bloque bajo el mouse).
   const addToSel = (t: BlockTarget) => {
-    if (!t.node.eq(editor.state.doc.nodeAt(t.pos) ?? ({} as Node))) return
+    if (!isLive(editor, t)) return
     if (!selRef.current.some((b) => b.pos === t.pos)) {
       selRef.current = [...selRef.current, { pos: t.pos, node: t.node }]
     }

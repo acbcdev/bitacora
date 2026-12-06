@@ -1,12 +1,17 @@
 import { TextSelection } from "@tiptap/pm/state"
-import type { Node, NodeType, ResolvedPos } from "@tiptap/pm/model"
+import { Node } from "@tiptap/pm/model"
+import type { NodeType, ResolvedPos } from "@tiptap/pm/model"
 import type { Editor } from "@tiptap/react"
-import { isBlockPart } from "@/core/components/block-controls"
-import type { BlockTarget } from "@/core/components/block-controls"
+import { isBlockPart, type BlockTarget } from "@/core/components/block-drag"
 
-// Acciones de bloque para touch (block-touch.tsx). El target no viene del hover (block-controls)
-// sino de la selección: el bloque MÁS PROFUNDO que contiene el cursor, con el mismo modelo que el
-// gutter de desktop (isBlockPart): sub-bloque de un Desplegable, ítem de lista, etc.
+// Ops del Handle de bloque: las mismas para el menú de desktop, la barra y el sheet touch. Cada una
+// recibe el target explícito; quién lo resuelve es del caller (desktop por hover, touch por la
+// selección con `currentBlock`: el bloque MÁS PROFUNDO que contiene el cursor, con el mismo modelo
+// que el gutter de desktop — isBlockPart: sub-bloque de un Desplegable, ítem de lista, etc.).
+
+// El target sigue siendo ese bloque en el doc vivo: un undo o una edición externa puede cambiarlo
+// entre que se capturó (hover, apertura del menú) y la acción.
+export const isLive = (e: Editor, t: BlockTarget) => !!e.state.doc.nodeAt(t.pos)?.eq(t.node)
 
 // La tabla corta la bajada: en touch se mueve entera (sus celdas no son sub-bloques).
 const opaque = (n: Node) => n.type.name === "table"
@@ -93,22 +98,30 @@ export function moveBlock(e: Editor, b: BlockTarget, to: number) {
   e.view.focus()
 }
 
-export function removeBlock(e: Editor) {
-  const c = currentBlock(e)
-  if (!c) return
-  e.view.dispatch(e.state.tr.delete(c.pos, c.pos + c.node.nodeSize))
+export function removeBlock(e: Editor, t: BlockTarget) {
+  if (!isLive(e, t)) return
+  e.view.dispatch(e.state.tr.delete(t.pos, t.pos + t.node.nodeSize))
   e.view.focus()
 }
 
-// "+": párrafo vacío debajo con "/" tipeado → abre el slash menu real (el mismo de desktop).
-export function insertBelow(e: Editor) {
-  const c = currentBlock(e)
-  if (!c) return
-  const end = c.pos + c.node.nodeSize
+// Duplicar = clone del nodo vía JSON + insert debajo.
+export function duplicate(e: Editor, t: BlockTarget) {
+  if (!isLive(e, t)) return
+  const clone = Node.fromJSON(e.state.schema, t.node.toJSON())
+  e.view.dispatch(e.state.tr.insert(t.pos + t.node.nodeSize, clone))
+}
+
+// "+": párrafo vacío debajo, con el cursor adentro. El caller touch encadena el "/" (Menú slash).
+export function insertBelow(e: Editor, t: BlockTarget) {
+  if (!isLive(e, t)) return false
   // Sin setTextSelection: insertContentAt ya deja el cursor dentro del párrafo nuevo. Calcularlo
   // a mano (end + 1) fallaba debajo de un ítem — ahí el párrafo parte la lista y queda un nivel
   // más afuera.
-  e.chain().insertContentAt(end, { type: "paragraph" }).focus().insertContent("/").run()
+  return e
+    .chain()
+    .insertContentAt(t.pos + t.node.nodeSize, { type: "paragraph" })
+    .focus()
+    .run()
 }
 
 export function blockPreview(e: Editor) {
