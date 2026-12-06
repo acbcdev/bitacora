@@ -17,7 +17,8 @@ test("Ajustes → Sidebar al abrir: Colapsado colapsa el sidebar del shell al in
   await waitFor(() => expect(sidebar()).toHaveAttribute("data-state", "expanded"))
 
   fireEvent.keyDown(document.body, { key: ",", code: "Comma", metaKey: true, ctrlKey: true })
-  fireEvent.click(await screen.findByRole("radio", { name: "Colapsado" }))
+  // Ajustes carga lazy: bajo la suite completa el import supera el timeout default de 1s.
+  fireEvent.click(await screen.findByRole("radio", { name: "Colapsado" }, { timeout: 5000 }))
 
   await waitFor(() => expect(sidebar()).toHaveAttribute("data-state", "collapsed"))
 })
