@@ -12,8 +12,7 @@ import { useHabitTimer } from "@/habits/use-habit-timer"
 // otro lado abre el timer a pantalla completa (HabitZoom). Corriendo muestra ese hábito; sin
 // cronómetro, el primer `time` pausado (arrancado hoy, sin cumplir). Si nunca se arrancó, no se
 // muestra: el primer play es en Hoy. Sin hover: funciona igual en touch.
-// El sidebar lo monta sólo fuera de Hoy: ahí la tira ya tiene su useHabitTimer, y dos instancias
-// vivas auto-finalizarían el cronómetro dos veces.
+// El sidebar lo monta sólo fuera de Hoy: ahí la tira ya muestra lo mismo.
 export function MiniTimer() {
   const { data: habits = [] } = useHabits()
   const { data: log = [] } = useHabitLog()

@@ -5,6 +5,10 @@ import { useHotkeys, type Options } from "react-hotkeys-hook"
 // dentro de un overlay modal (Dialog/AlertDialog/Drawer) o cuando cualquier
 // dialog está abierto (Radix porteado). Es el fix al leak de Enter de Repaso
 // dentro de HabitsDialog/NotebookForm sin MutationObserver pesado.
+// ponytail: un observer + 2 listeners por instancia del hook. Si pesa, un store compartido
+// (un solo observer) leído con useSyncExternalStore. NO pasar `enabled` como función que lea el
+// DOM en el keydown: en react-hotkeys-hook v5 `preventDefault` corre antes de ese chequeo y las
+// secuencias (`h>N`) nunca lo consultan.
 function useIsBlocked(): boolean {
   const [blocked, setBlocked] = useState(false)
   useEffect(() => {

@@ -5,6 +5,7 @@ import {
   clearTimer,
   finishTimer,
   pausedValue,
+  readTimer,
   shownClock,
   shownSeconds,
   startTimer,
@@ -79,8 +80,11 @@ export function useHabitTimer(habits: Habit[], log: HabitLogRow[]) {
 
   // Llegar a la meta guarda y apaga solo. Depende únicamente de `reached` a propósito: finishTimer
   // limpia el localStorage, así que el efecto se auto-desarma en el render siguiente.
+  // Idempotente: relee el storage y solo actúa si el timer sigue siendo este. La primera instancia
+  // (de esta tab o de otra) lo limpia; las demás llegan a null y no escriben ni avisan.
   useEffect(() => {
     if (!reached || !running || !timer) return
+    if (readTimer()?.startedAt !== timer.startedAt) return
     writePause(running, timer)
     finishTimer(running.name, shown)
     // oxlint-disable-next-line exhaustive-deps

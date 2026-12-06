@@ -5,6 +5,7 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { HabitTiles } from "@/habits/habit-tiles"
 import { finishTimer } from "@/habits/habit-timer"
 import { dayKey } from "@/core/lib/day"
+import { store as appStore } from "@/core/store"
 import { habit, habitLogRow, renderApp } from "@/test/harness"
 import type { Snapshot } from "@/core/store/types"
 
@@ -133,6 +134,29 @@ test("auto-finish acredita amount_startedDay + elapsed y corta con toast", async
   })
   expect(success).toHaveBeenCalledWith("Leer — 21 min listos")
   expect(localStorage.getItem("bita-timer")).toBe(null)
+})
+
+// Dos instancias vivas del hook (o dos tabs) sobre el mismo timer: la primera que llega a la meta
+// lo limpia y la otra no hace nada.
+test("auto-finish con dos instancias montadas: una escritura y un toast", async () => {
+  nowSpy.mockReturnValue(new Date(2026, 7, 20, 0, 2, 0).getTime())
+  const seed: Partial<Snapshot> = {
+    habits: [timeHabit({ target: 20 * MIN })],
+    habitLog: [habitLogRow({ habit_id: "h1", day: DAY_START, amount: 18 * MIN, target: 20 * MIN })],
+  }
+  const save = vi.spyOn(appStore, "save")
+  renderApp(
+    <>
+      <TimerSeed over={{}} />
+      <HabitTiles />
+      <HabitTiles />
+    </>,
+    seed,
+  )
+  await waitFor(() => expect(success).toHaveBeenCalled())
+  await new Promise((r) => setTimeout(r, 50))
+  expect(success).toHaveBeenCalledTimes(1)
+  expect(save.mock.calls.filter(([t]) => t === "habit_log")).toHaveLength(1)
 })
 
 // Tab oculto: Chrome baja el interval de 1s a 1/min. El auto-finish no puede depender de él —
