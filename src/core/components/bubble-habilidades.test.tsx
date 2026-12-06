@@ -109,3 +109,24 @@ test("reasoning en vivo: frases completas, sin markdown, una cada 1.2 s", async 
   expect(l.shown).toBe("Después reviso.")
   vi.useRealTimers()
 })
+
+// Pantalla Nota en mobile: bloques touch, sin BlockControls. La Acción AI la monta el Editor.
+test("mobile (390px, bloques touch): Habilidad desde la burbuja muestra la barra y el preview", async () => {
+  const w = window.innerWidth
+  window.innerWidth = 390
+  try {
+    const { container } = render(<Editor content={doc} touchBlocks />)
+    const pm = await waitFor(() => container.querySelector<HTMLElement>(".ProseMirror")!)
+    expect(screen.queryByTestId("block-handle")).toBeNull() // sin gutter de hover
+    pm.focus()
+    const view = (pm as HTMLElement & { editor: { view: EditorView } }).editor.view
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, 6, 11)))
+    press(await screen.findByRole("button", { name: "Habilidades" }))
+    press(await screen.findByRole("button", { name: "Mejora la redacción" }))
+    await screen.findByText(/Trabajando/)
+    fireEvent.click(await screen.findByRole("button", { name: /Aceptar/ }))
+    await waitFor(() => expect(view.state.doc.child(0).textContent).toBe("hola mundo corto cruel"))
+  } finally {
+    window.innerWidth = w
+  }
+})

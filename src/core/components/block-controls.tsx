@@ -6,7 +6,7 @@ import type { Editor } from "@tiptap/react"
 import { GripVerticalIcon, PlusIcon } from "lucide-react"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/core/ui/dropdown-menu"
 import { preventFocus } from "@/core/components/prevent-focus"
-import { useAiEdit } from "@/core/components/ai-edit"
+import type { RunAiEdit } from "@/core/components/ai-edit"
 import { useAgentUi } from "@/agent/agent-ui"
 import {
   NESTED_CONFIG,
@@ -37,15 +37,16 @@ const btnCls =
 export function BlockControls({
   editor,
   host,
+  runAi,
 }: {
   editor: Editor
   host: RefObject<HTMLElement | null>
+  runAi: RunAiEdit
 }) {
   // Bloque bajo el cursor (el mismo que arrastra el plugin) y su pos.
   const target = useRef<BlockTarget | null>(null)
   const { dragging, line, startDrag } = useDropLine(editor, host)
   const [menuOpen, setMenuOpen] = useState(false)
-  const runAi = useAiEdit(editor)
   const { openSettings, ask } = useAgentUi()
   const menuOpenRef = useRef(false)
   useEffect(() => {

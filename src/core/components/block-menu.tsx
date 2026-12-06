@@ -32,7 +32,7 @@ import { docToMarkdown, NODE } from "@/core/lib/tiptap-markdown"
 import { EDIT_SKILLS } from "@/core/agent/edit-skill"
 import { sliceMd } from "@/core/components/ai-edit"
 import type { Picked } from "@/agent/attach-menu"
-import { parseAgentSettings, PROVIDER_KEY, resolveActive } from "@/core/agent/provider"
+import { parseAgentSettings, PROVIDER_KEY, resolveSkillModel } from "@/core/agent/provider"
 import { editEmptyMath } from "@/core/components/ecuacion"
 import type { BlockTarget } from "@/core/components/block-drag"
 
@@ -204,7 +204,8 @@ export function blockMenu(
   const blocks = multi ? sel.toSorted((a, b) => a.pos - b.pos) : [t]
   // Habilidades se habilitan si hay algún bloque de texto; todo el rango viaja como markdown.
   const editable = blocks.filter((b) => AI_EDITABLE.has(b.node.type.name))
-  const hasProvider = !!resolveActive(parseAgentSettings(localStorage.getItem(PROVIDER_KEY)))
+  // Misma resolución que corre la Habilidad (runEditSkill): modelo de Habilidades, si no el activo.
+  const hasProvider = !!resolveSkillModel(parseAgentSettings(localStorage.getItem(PROVIDER_KEY)))
   const label = multi ? `${sel.length} bloques` : blockLabel(editor.state.doc, t)
   return (
     <>

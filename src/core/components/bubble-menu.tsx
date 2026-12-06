@@ -27,7 +27,7 @@ import { cn } from "@/core/lib/utils"
 import { Popover, PopoverContent, PopoverTrigger } from "@/core/ui/popover"
 import { preventFocus } from "@/core/components/prevent-focus"
 import { NODE } from "@/core/lib/tiptap-markdown"
-import { aiActive, runAiEdit } from "@/core/components/ai-edit"
+import { aiActive, type RunAiEdit } from "@/core/components/ai-edit"
 import { EDIT_SKILLS } from "@/core/agent/edit-skill"
 
 // Bubble de formato (spec .scratch/editor-notion-ux, historia 4). Toolbar de UNA fila (variante A
@@ -259,7 +259,7 @@ function ColorPopover({
   )
 }
 
-export function FormatBubbleMenu({ editor }: { editor: Editor }) {
+export function FormatBubbleMenu({ editor, runAi }: { editor: Editor; runAi: RunAiEdit }) {
   // El estado activo de cada control sale de editor.isActive, leído por transacción.
   const active = useEditorState({
     editor,
@@ -357,7 +357,7 @@ export function FormatBubbleMenu({ editor }: { editor: Editor }) {
     setSkillsOpen(false)
     // El plugin del bubble solo reevalúa shouldShow si cambia la selección o el doc: se lo oculta a mano.
     editor.view.dispatch(editor.state.tr.setMeta(BUBBLE_KEY, "hide"))
-    runAiEdit(editor, [$from.before()], skill, { from, to })
+    runAi([$from.before()], skill, { from, to })
   }
 
   function applyBlock(index: number) {

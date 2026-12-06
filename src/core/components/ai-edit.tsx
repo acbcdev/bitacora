@@ -1,4 +1,5 @@
 import { useEffect, useRef, useSyncExternalStore } from "react"
+import { useLatest } from "@/core/lib/hooks/use-latest"
 import type { ReactNode } from "react"
 import { useKey } from "@/core/lib/hooks/use-key"
 import { createRoot } from "react-dom/client"
@@ -80,12 +81,12 @@ const setState = (editor: Editor, s: AiState | null) =>
 // La burbuja de formato se oculta mientras hay una Habilidad en curso.
 export const aiActive = (state: EditorState) => !!key.getState(state)
 
-// `run` de cada editor, para que la burbuja dispare Habilidades sin registrar el plugin otra vez.
-const runners = new WeakMap<Editor, Run>()
 // `positions` = bloques seleccionados; se reemplaza del primero al último (lo del medio incluido).
-type Run = (positions: number[], skill: number, range?: { from: number; to: number }) => void
-export const runAiEdit: (editor: Editor, ...a: Parameters<Run>) => void = (editor, ...a) =>
-  runners.get(editor)?.(...a)
+export type RunAiEdit = (
+  positions: number[],
+  skill: number,
+  range?: { from: number; to: number },
+) => void
 
 const surface =
   "-mx-3 my-4 flex min-h-14 items-center gap-3 rounded-lg border border-foreground/8 bg-secondary px-5 py-3 text-base shadow-lg animate-in fade-in-0 slide-in-from-top-1 duration-100 motion-reduce:animate-none"
@@ -211,7 +212,8 @@ function widget(render: () => ReactNode) {
   }
 }
 
-// Registra el plugin y devuelve `run(pos, skill)` para el menú del bloque.
+// Registra el plugin y devuelve `run(pos, skill)`. Lo llama el Editor (monta en todo ancho) y
+// pasa `run` por prop al menú de bloque y a la burbuja.
 export function useAiEdit(editor: Editor) {
   const abort = useRef<AbortController | null>(null)
   const { openSettings } = useAgentUi()
@@ -246,7 +248,7 @@ export function useAiEdit(editor: Editor) {
   }
 
   // Sin `range` reemplaza los bloques enteros; con `range` (burbuja) solo esa selección.
-  const run: Run = (positions, skill, range) => {
+  const run: RunAiEdit = (positions, skill, range) => {
     const { doc } = editor.state
     // Contenedor e hijo a la vez: queda el más externo (el hijo ya viaja dentro del contenedor).
     let end = -1
@@ -284,9 +286,7 @@ export function useAiEdit(editor: Editor) {
     const s = cur()
     if (s) run(s.blocks, s.skill, s.inline ? s : undefined)
   }
-  const ctl = useRef<Actions>({ accept, discard, retry, settings: openSettings })
-  ctl.current = { accept, discard, retry, settings: openSettings }
-  runners.set(editor, run)
+  const actions = useLatest<Actions>({ accept, discard, retry, settings: openSettings })
 
   useEffect(() => {
     const plugin = new Plugin<AiState | null>({
@@ -317,10 +317,10 @@ export function useAiEdit(editor: Editor) {
               widget(() => (
                 <Bar
                   s={s}
-                  accept={() => ctl.current.accept()}
-                  discard={() => ctl.current.discard()}
-                  retry={() => ctl.current.retry()}
-                  settings={() => ctl.current.settings()}
+                  accept={() => actions.current.accept()}
+                  discard={() => actions.current.discard()}
+                  retry={() => actions.current.retry()}
+                  settings={() => actions.current.settings()}
                 />
               )),
               { ...stop, side: -1, key: `bar-${s.phase}-${s.error ?? ""}` },
@@ -406,7 +406,7 @@ export function useAiEdit(editor: Editor) {
     return () => {
       editor.unregisterPlugin(key)
     }
-  }, [editor])
+  }, [editor, actions]) // actions = ref estable de useLatest: no re-registra el plugin
 
   // `window` + capture corre ANTES que el keydown de Radix: Esc cancela la barra sin cerrar
   // el dialog de Repaso.
@@ -426,8 +426,8 @@ export function useAiEdit(editor: Editor) {
         return
       e.stopPropagation()
       e.preventDefault()
-      if (e.key === "Escape") ctl.current.discard()
-      else ctl.current.accept()
+      if (e.key === "Escape") actions.current.discard()
+      else actions.current.accept()
     },
     { capture: true },
   )

@@ -36,6 +36,7 @@ import { exitSuggestion } from "@tiptap/suggestion"
 import { BlockMarquee } from "@/core/components/block-marquee"
 import { BITACORA_MIME, copyWithMath, editLatex, pasteBitacora } from "@/core/components/ecuacion"
 import { FormatBubbleMenu } from "@/core/components/bubble-menu"
+import { useAiEdit } from "@/core/components/ai-edit"
 import { TableHoverControls } from "@/core/components/table-controls"
 import { BlockControls } from "@/core/components/block-controls"
 import { BlockHoldDrag, BlockTouch } from "@/core/components/block-touch"
@@ -356,6 +357,10 @@ export function Editor({
   // useEditor (arriba) lo lee desde sus handlers, que corren después del commit.
   const openLightboxRef = useLatest(openLightbox)
 
+  // Acción AI: acá y no en BlockControls, que en touch no monta. Antes del Esc de abajo: los dos
+  // escuchan en window+capture y el de la Habilidad tiene que correr primero.
+  const runAi = useAiEdit(editor)
+
   // Un solo Esc saca el foco del editor; dentro de un Dialog el siguiente lo cierra.
   // Capture en window (mismo truco que field-pill.tsx): Radix escucha en capture de document,
   // antes que ProseMirror, y solo respeta defaultPrevented. Con la marca puesta PM tampoco corre
@@ -425,13 +430,13 @@ export function Editor({
           <BlockTouch editor={editor} />
         ) : (
           <>
-            <BlockControls editor={editor} host={host} />
+            <BlockControls editor={editor} host={host} runAi={runAi} />
             <BlockHoldDrag editor={editor} />
           </>
         ))}
       {editor && <BlockMarquee editor={editor} host={host} />}
       {/* Bubble de formato (historia 4): aparece con selección no vacía. */}
-      {editor && <FormatBubbleMenu editor={editor} />}
+      {editor && <FormatBubbleMenu editor={editor} runAi={runAi} />}
       <EditorLightbox
         images={lbImages}
         index={lbIndex}

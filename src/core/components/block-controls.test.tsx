@@ -4,7 +4,6 @@ import { undo } from "@tiptap/pm/history"
 import { StreamedMock } from "@/agent/streamed-mock"
 import type { EditorView } from "@tiptap/pm/view"
 import { Editor } from "@/core/components/editor"
-import { runAiEdit } from "@/core/components/ai-edit"
 import { blockLabel } from "@/core/components/block-controls"
 import type { TiptapDoc } from "@/core/types/database"
 import { AgentUiContext, noopAgentUi } from "@/agent/agent-ui"
@@ -629,6 +628,31 @@ describe("menú del ⋮⋮", () => {
       expect(openSettings).toHaveBeenCalled()
     })
 
+    test("solo un modelo de Habilidades elegido: el menú ofrece Habilidades", async () => {
+      localStorage.setItem(
+        "bita-agent-provider",
+        JSON.stringify({
+          providers: [
+            {
+              id: "p",
+              kind: "anthropic",
+              name: "A",
+              apiKey: "k",
+              models: [{ id: "m", visible: true }],
+            },
+          ],
+          skillModel: { providerId: "p", modelId: "m" },
+        }),
+      )
+      const { view } = await setup()
+      await openMenu(view, "Dos")
+      fireEvent.click(await screen.findByRole("menuitem", { name: /Habilidades/ }))
+      expect(
+        await screen.findByRole("menuitem", { name: /Mejora la redacción/ }),
+      ).toBeInTheDocument()
+      expect(screen.queryByRole("menuitem", { name: /Configurá un Proveedor/ })).toBeNull()
+    })
+
     test("aceptar valida contra el doc vivo: texto cambiado = error y no aplica", async () => {
       const { view } = await setup()
       await run(view, "Dos", /Mejora la redacción/)
@@ -644,9 +668,16 @@ describe("menú del ⋮⋮", () => {
     test("Esc con el foco fuera del editor (Ajustes) no descarta la barra de error", async () => {
       localStorage.clear()
       const { view } = await setup()
-      const editor = (view.dom as HTMLElement & { editor: Parameters<typeof runAiEdit>[0] }).editor
-      runAiEdit(editor, [view.state.doc.child(0).nodeSize], 0)
+      // Desde la burbuja: corre sin chequear Proveedor y la barra muestra el error.
+      view.focus()
+      const from = posOf(view, "Dos")
+      view.dispatch(
+        view.state.tr.setSelection(TextSelection.create(view.state.doc, from, from + 3)),
+      )
+      fireEvent.click(await screen.findByRole("button", { name: "Habilidades" }))
+      fireEvent.click(await screen.findByRole("button", { name: "Mejora la redacción" }))
       await screen.findByText(/Configurá un Proveedor/)
+      expect(screen.getByRole("button", { name: "Abrir Ajustes" })).toBeInTheDocument()
       const out = document.body.appendChild(document.createElement("input"))
       out.focus()
       fireEvent.keyDown(out, { key: "Escape" })
@@ -660,10 +691,24 @@ describe("menú del ⋮⋮", () => {
         type: "doc",
         content: [{ type: "blockquote", content: [para("A"), para("B")] }],
       } as TiptapDoc)
-      const editor = (view.dom as HTMLElement & { editor: Parameters<typeof runAiEdit>[0] }).editor
+      // La cita entera (contenedor) y su hijo B, por Mod+click en el asa.
       view.dispatch(view.state.tr.setMeta("flush", true))
       await settle()
-      runAiEdit(editor, [0, 4], 0)
+      for (const [text, outer] of [["A", "blockquote"], ["B"]]) {
+        await hoverBlock(view, text, outer)
+        fireEvent.mouseDown(screen.getByTestId("block-handle"))
+        fireEvent.click(screen.getByTestId("block-handle"), { metaKey: true })
+      }
+      await waitFor(() =>
+        expect(view.dom.querySelectorAll(".ProseMirror-selectednoderange").length).toBe(2),
+      )
+      fireEvent.keyDown(screen.getByTestId("block-handle"), { key: "Enter" })
+      fireEvent.click(await screen.findByRole("menuitem", { name: /Habilidades/ }))
+      fireEvent.click(await screen.findByRole("menuitem", { name: /Mejora la redacción/ }))
+      await screen.findByRole("button", { name: /Aceptar/ })
+      // ponytail: NodeRangeSelection (contenedor + hijo) revienta al mapearse sobre el replace
+      // (bug de @tiptap/extension-node-range, aparte). Acá solo importa qué rango manda `run`.
+      view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, 2)))
       fireEvent.click(await screen.findByRole("button", { name: /Aceptar/ }))
       await waitFor(() => expect(view.state.doc.child(0).textContent).toBe("X"))
       expect(view.state.doc.child(0).type.name).toBe("paragraph")
