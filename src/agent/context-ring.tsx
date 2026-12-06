@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/core/ui/tooltip"
 import type { ProviderConfig } from "@/core/agent/provider"
 import { ollamaWindow } from "@/core/agent/capabilities"
@@ -89,14 +89,11 @@ export function ContextRing({
   const context = meter?.context ?? 0
   const info = provider.models.find((m) => m.id === modelId)?.info
   // Ollama: la ventana real (num_ctx) se relee tras cada turno; puede cambiar si se recarga.
-  const [runtime, setRuntime] = useState<number>()
-  useEffect(() => {
-    let live = true
-    ollamaWindow(provider, modelId).then((n) => live && setRuntime(n))
-    return () => {
-      live = false
-    }
-  }, [provider, modelId, meter])
+  const { data: runtime } = useQuery({
+    queryKey: ["ollama-window", provider.id, provider.baseUrl, modelId, meter],
+    queryFn: () => ollamaWindow(provider, modelId).then((n) => n ?? null),
+    placeholderData: keepPreviousData,
+  })
   const size = runtime ?? info?.context
   const p = meter && size ? Math.min(1, context / size) : undefined
   const price = info?.price
