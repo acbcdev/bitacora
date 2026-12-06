@@ -1,10 +1,11 @@
-import { useMemo, useRef, useState } from "react"
-import { Image as ImageIcon, Loader2, Search, Shuffle, Smile } from "lucide-react"
-import { toast } from "sonner"
-import { EMOJIS, EMOJI_GROUPS, EMOJI_KEYWORDS, TONES, TONEABLE } from "@/notebooks/emojis"
+import { useRef, useState } from "react"
+import { Search, Shuffle, Smile } from "lucide-react"
+import { EMOJIS, TONES, TONEABLE } from "@/notebooks/emojis"
 import { NotebookIcon, ICON_TINTS, TINT_DOTS } from "@/notebooks/notebook-icon"
 import { PRESET_GROUPS } from "@/notebooks/preset-icons"
-import { store } from "@/core/store"
+import { IconUploadZone } from "@/notebooks/icon-upload-zone"
+import { useIconSearch } from "@/notebooks/use-icon-search"
+import { useIconUpload } from "@/notebooks/use-icon-upload"
 import { Button } from "@/core/ui/button"
 import { Kbd } from "@/core/ui/kbd"
 import { cn, MOD } from "@/core/lib/utils"
@@ -195,31 +196,9 @@ export function IconPicker({
   const file = useRef<HTMLInputElement>(null)
   const search = useRef<HTMLInputElement>(null)
   const [open, setOpen] = useState(false)
-  const [uploading, setUploading] = useState(false)
-  const [dragging, setDragging] = useState(false)
   const [tab, setTab] = useState("iconos")
   const [query, setQuery] = useState("")
-  const q = query.trim().toLowerCase()
-
-  // Filtrado del buscador: presets por nombre, emojis por su keyword en español (emojis.ts).
-  const presetGroups = useMemo(
-    () =>
-      PRESET_GROUPS.map((g) => ({
-        label: g.label,
-        icon: g.icon,
-        items: g.icons.filter((i) => i.toLowerCase().includes(q)),
-      })).filter((g) => g.items.length > 0),
-    [q],
-  )
-  const emojiGroups = useMemo(
-    () =>
-      EMOJI_GROUPS.map((g) => ({
-        label: g.label,
-        icon: g.icon,
-        items: g.emojis.filter((e) => e.includes(q) || EMOJI_KEYWORDS[e].includes(q)),
-      })).filter((g) => g.items.length > 0),
-    [q],
-  )
+  const { q, presetGroups, emojiGroups } = useIconSearch(query)
 
   function set(v: string | null) {
     onChange(v)
@@ -271,40 +250,7 @@ export function IconPicker({
     onChange(next ? `lucide:${name}|${next}` : `lucide:${name}`)
   }
 
-  // Las tres entradas (picker, pegar, soltar) terminan acá.
-  async function upload(f: File | undefined) {
-    if (!f) return
-    // El bucket también valida el tipo, pero cortar acá da un error entendible en vez de un 400.
-    if (!f.type.startsWith("image/")) return toast.error("Eso no es una imagen")
-    setUploading(true)
-    try {
-      // ponytail: sube al elegir, así que cancelar el diálogo deja el archivo huérfano.
-      // Limpiarlos en batch si algún día molesta.
-      set(await store.uploadNotebookIcon(await optimize(f)))
-    } catch {
-      toast.error("No se pudo subir la imagen")
-    } finally {
-      setUploading(false)
-    }
-  }
-
-  // Reescala a máx 256px y re-encodea a webp (un ícono nunca necesita más). Si el canvas
-  // falla (gif animado, memoria) sube el original y listo.
-  async function optimize(f: File): Promise<File | Blob> {
-    try {
-      const bitmap = await createImageBitmap(f)
-      const scale = Math.min(1, 256 / Math.max(bitmap.width, bitmap.height))
-      const canvas = document.createElement("canvas")
-      canvas.width = Math.round(bitmap.width * scale)
-      canvas.height = Math.round(bitmap.height * scale)
-      canvas.getContext("2d")!.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
-      const blob = await new Promise<Blob | null>((res) => canvas.toBlob(res, "image/webp", 0.85))
-      bitmap.close()
-      return blob && blob.size < f.size ? blob : f
-    } catch {
-      return f
-    }
-  }
+  const { status, setDragging, upload } = useIconUpload(set)
 
   function pick(e: React.ChangeEvent<HTMLInputElement>) {
     const f = e.target.files?.[0]
@@ -467,33 +413,12 @@ export function IconPicker({
           {/* max-md:flex-col: en mobile el botón crece para llenar el alto del drawer (heredado
               de Tabs/TabsContent, ambos flex-1) en vez de quedar chico con hueco vacío debajo. */}
           <TabsContent value="subir" className="p-2.5 max-md:flex max-md:flex-col">
-            {/* `preventDefault` en dragOver es lo único que hace la zona soltable: sin eso el
-                browser abre la imagen en la pestaña. */}
-            <Button
-              type="button"
-              variant="ghost"
-              disabled={uploading}
-              className={cn(
-                "w-full gap-2 rounded-xl border border-dashed text-base transition-colors md:h-32 max-md:flex-1",
-                dragging
-                  ? "border-ring bg-muted text-foreground"
-                  : "border-border bg-muted/40 text-muted-foreground",
-              )}
+            <IconUploadZone
+              status={status}
               onClick={() => file.current?.click()}
-              onDragOver={(e) => {
-                e.preventDefault()
-                setDragging(true)
-              }}
-              onDragLeave={() => setDragging(false)}
-              onDrop={(e) => {
-                e.preventDefault()
-                setDragging(false)
-                upload(e.dataTransfer.files[0])
-              }}
-            >
-              {uploading ? <Loader2 className="animate-spin" /> : <ImageIcon />}
-              {uploading ? "Subiendo…" : dragging ? "Soltá acá" : "Subir una imagen"}
-            </Button>
+              onDragging={setDragging}
+              onFile={upload}
+            />
             <p className="mt-2 text-center text-xs text-muted-foreground">
               o soltala acá · <Kbd>{MOD}</Kbd>+<Kbd>V</Kbd> para pegarla
             </p>
