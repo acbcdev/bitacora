@@ -21,6 +21,8 @@ vi.mock("@/core/agent/provider", async (orig) => ({
 const turns: { messages: ModelMessage[] }[] = []
 // Si se setea, el próximo turno espera a que el test lo suelte (turno "en vuelo").
 let gate: Promise<void> | null = null
+// Forma del próximo turno: "error" = el Proveedor tira; "malformed" = tool-call inválido.
+let next: "ok" | "error" | "malformed" = "ok"
 vi.mock("@/core/agent/turn", () => ({
   runTurn: async (o: {
     messages: ModelMessage[]
@@ -28,13 +30,15 @@ vi.mock("@/core/agent/turn", () => ({
   }) => {
     turns.push(o)
     await gate
+    if (next === "error") throw new Error("401 Unauthorized")
     o.onApplied([edit], [{ ...edit, before: edit.after, after: edit.before! }])
     return {
       messages: [{ role: "assistant", content: "listo" }],
       text: "listo",
       steps: 1,
       usage: { input: 10, output: 5 },
-      finish: "stop",
+      finish: next === "malformed" ? "malformed" : "stop",
+      malformed: next === "malformed" ? "{bad json" : undefined,
       proposal: { ops: [edit] },
     }
   },
@@ -87,6 +91,44 @@ test("Nuevo chat limpia hilo, Propuesta, pila de undo y tokens", async () => {
 
 describe("historial", () => {
   beforeEach(() => localStorage.clear())
+  afterEach(() => (next = "ok"))
+
+  test("cargar otro Chat deja todo el estado del turno en idle", async () => {
+    const { result } = renderHook(() => useAgentChat(provider, "m"), { wrapper })
+    await act(() => result.current.send("primero", null as never))
+    const first = result.current.chatId
+    act(() => result.current.discard())
+    act(() => result.current.reset())
+
+    next = "malformed"
+    await act(() => result.current.send("a", null as never))
+    expect(result.current.malformed).toBe("{bad json")
+    expect(result.current.proposal?.status).toBe("pending")
+    act(() => result.current.discard())
+
+    next = "error"
+    await act(() => result.current.send("b", null as never))
+    // Un turno nuevo limpia la línea mal formada y la Propuesta del anterior.
+    expect(result.current.malformed).toBeNull()
+    expect(result.current.proposal).toBeNull()
+    expect(result.current.error).toBe("401 Unauthorized")
+    expect(result.current.retryable).toBe(true)
+    expect(result.current.last).not.toBeNull()
+    expect(result.current.undoable).not.toEqual([])
+
+    act(() => result.current.openChat(first))
+    expect(result.current.chatId).toBe(first)
+    const { error, retryable, malformed, last, proposal, blocked, undoable } = result.current
+    expect({ error, retryable, malformed, last, proposal, blocked, undoable }).toEqual({
+      error: null,
+      retryable: false,
+      malformed: null,
+      last: null,
+      proposal: null,
+      blocked: null,
+      undoable: [],
+    })
+  })
 
   test("persiste el chat, abrir uno vuelve a sus mensajes y borrar el activo pasa a uno nuevo", async () => {
     const { result } = renderHook(() => useAgentChat(provider, "m"), { wrapper })

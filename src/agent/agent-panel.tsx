@@ -333,8 +333,10 @@ function Chat({
   const input = useRef<HTMLTextAreaElement>(null)
   const ci = useChatInput(openId, input)
   const { draft, caret, picked, chipOff } = ci
+  // El contexto abierto que ve el turno: el chip quitado lo saca. Send, Reintentar y Continuar igual.
+  const turnOpen = chipOff ? null : open
   // Lo que ya es chip (adjunto o contexto abierto) no se ofrece de nuevo en `@` ni en `+`.
-  const taken = [...takenKeys(picked), ...(open && !chipOff ? [`${open.kind}:${open.id}`] : [])]
+  const taken = [...takenKeys(picked), ...(turnOpen ? [`${turnOpen.kind}:${turnOpen.id}`] : [])]
   const mention = useMention(
     draft,
     caret,
@@ -386,7 +388,7 @@ function Chat({
     ci.sent()
     void send(
       text,
-      chipOff ? null : open,
+      turnOpen,
       picked.map((p) => p.attachment),
     )
   }
@@ -572,7 +574,7 @@ function Chat({
                 title={describeError(error)}
                 detail={error}
                 action={retryable && !busy ? "Reintentar" : undefined}
-                onAction={() => void retry(chipOff ? null : open)}
+                onAction={() => void retry(turnOpen)}
               />
             )}
             {malformed !== null && (
@@ -580,7 +582,7 @@ function Chat({
                 title="El modelo no logró llamar bien a las tools."
                 detail={malformed}
                 action="Reintentar"
-                onAction={() => void retry(chipOff ? null : open)}
+                onAction={() => void retry(turnOpen)}
               />
             )}
             {/* Los tokens viven en el anillo del composer; acá solo cómo terminó el turno. */}
@@ -589,7 +591,7 @@ function Chat({
                 info
                 title={last.finish === "limit" ? "Llegué al límite de pasos." : "Detenido."}
                 action="Continuar"
-                onAction={() => void resume(chipOff ? null : open)}
+                onAction={() => void resume(turnOpen)}
               />
             )}
           </div>
@@ -602,11 +604,11 @@ function Chat({
           {/* Una sola tarjeta: chips, texto y barra de acciones (modelo, aprobación, enviar). */}
           <div className="flex flex-col gap-1 rounded-xl bg-card p-3 ring-1 ring-border transition-shadow duration-150 focus-within:ring-2 focus-within:ring-ring/50">
             {/* Chips solo si hay (contexto abierto o adjuntos): sin chips no hay fila vacía arriba. */}
-            {((open && !chipOff) || picked.length > 0) && (
+            {(turnOpen || picked.length > 0) && (
               <div className="flex min-w-0 flex-wrap gap-1">
-                {open && !chipOff && (
+                {turnOpen && (
                   <span className="flex w-fit max-w-full items-center gap-1 rounded-pill bg-muted py-0.5 pr-1 pl-3 text-xs">
-                    <span className="truncate">{open.title || "(sin título)"}</span>
+                    <span className="truncate">{turnOpen.title || "(sin título)"}</span>
                     <Button
                       variant="ghost"
                       size="icon-xs"
