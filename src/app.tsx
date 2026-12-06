@@ -1,5 +1,4 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react"
-import { flushSync } from "react-dom"
 import { Navigate, Route, Routes, useLocation, useMatch, useNavigate } from "react-router-dom"
 import { useHotkeys } from "react-hotkeys-hook"
 import {
@@ -34,6 +33,7 @@ import { mod } from "@/core/lib/utils"
 import { useSafeHotkeys } from "@/core/lib/hooks/use-safe-hotkeys"
 import { useFocusMode } from "@/core/lib/hooks/use-focus-mode"
 import { useSidebarCollapsed } from "@/core/lib/hooks/use-sidebar-collapsed"
+import { useTheme } from "@/core/lib/hooks/use-theme"
 import { NoteSkeleton } from "@/core/components/skeletons"
 import { ErrorBoundary } from "@/core/components/error-boundary"
 import { Review } from "@/review/review"
@@ -121,34 +121,11 @@ function Shell({ user }: { user: AuthUser }) {
   } = useDialogState()
   const scroller = useRef<HTMLElement>(null)
   const [collapsed, setCollapsed] = useSidebarCollapsed()
-  const [dark, setDark] = useState(() => document.documentElement.classList.contains("dark"))
+  const [dark, toggleTheme] = useTheme()
 
   // Un módulo, un seam: URL ?focus=1, Fullscreen API y Esc viven adentro. Shell sólo lee `focus`
   // y reparte enter()/exit() a las pantallas.
   const { focus, enter, exit } = useFocusMode()
-
-  useEffect(() => {
-    document.documentElement.classList.toggle("dark", dark)
-    localStorage.setItem("bita-theme", dark ? "dark" : "light")
-    // Barra de estado del navegador = fondo de la app (valores de --background en index.css).
-    document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')!.content = dark
-      ? "#131315"
-      : "#f3f3f0"
-  }, [dark])
-
-  // View Transition nativa: cross-fade del root entre temas. Sin soporte o con reduced-motion, cambio seco.
-  function toggleTheme() {
-    const flip = () => setDark((d) => !d)
-    if (!document.startViewTransition || matchMedia("(prefers-reduced-motion: reduce)").matches)
-      return flip()
-    // Los tiles de hábitos tienen view-transition-name propio y se pintarían ENCIMA del dialog:
-    // se anulan (index.css) mientras dura el cambio de tema.
-    const root = document.documentElement
-    root.classList.add("theme-switching")
-    document
-      .startViewTransition(() => flushSync(flip))
-      .finished.finally(() => root.classList.remove("theme-switching"))
-  }
 
   function toggleSidebar() {
     setCollapsed((c) => !c)
@@ -252,7 +229,7 @@ function Shell({ user }: { user: AuthUser }) {
         group: "Vista",
         label: dark ? "Tema claro" : "Tema oscuro",
         icon: dark ? <Sun /> : <Moon />,
-        run: () => toggleTheme(),
+        run: toggleTheme,
       },
       ...(noteOpen
         ? [
@@ -339,8 +316,6 @@ function Shell({ user }: { user: AuthUser }) {
               notebooks={notebooks}
               loading={notebooksLoading || forceLoading()}
               email={user.email}
-              dark={dark}
-              onToggleTheme={() => toggleTheme()}
               onLogout={() => store.auth.signOut()}
               onSettings={() => setOverlay("settings")}
               onSearch={() => setOverlay("palette")}
@@ -415,11 +390,7 @@ function Shell({ user }: { user: AuthUser }) {
           {overlay === "cheat" && <Cheatsheet onClose={() => setOverlay(null)} />}
           {overlay === "settings" && (
             <Suspense fallback={null}>
-              <Settings
-                onClose={() => setOverlay(null)}
-                dark={dark}
-                onToggleTheme={() => toggleTheme()}
-              />
+              <Settings onClose={() => setOverlay(null)} />
             </Suspense>
           )}
           {(overlay === "habits-list" || overlay === "habits-new") && (

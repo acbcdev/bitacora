@@ -23,6 +23,7 @@ import { toggleNotebookDone, useUpdateNotebook } from "@/notebooks/notebooks.api
 import { togglePinnedNotebook, usePinnedNotebookIds } from "@/notebooks/pinned-notebooks"
 import { useAllNoteRefs } from "@/notes/notes.api"
 import { useSidebar } from "@/core/ui/sidebar"
+import { useTheme } from "@/core/lib/hooks/use-theme"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -38,18 +39,15 @@ import type { Notebook } from "@/core/types/database"
 export function MobileDrawer({
   notebooks,
   email,
-  dark,
-  onToggleTheme,
   onLogout,
   onSettings,
 }: {
   notebooks: Notebook[]
   email: string
-  dark: boolean
-  onToggleTheme: () => void
   onLogout: () => void
   onSettings: () => void
 }) {
+  const [dark, toggleTheme] = useTheme()
   const { openMobile, setOpenMobile } = useSidebar()
   const location = useLocation()
   // Navegar cierra el drawer. Por `key` y no pathname: "Nuevo notebook" (/?new=1) desde el home
@@ -134,7 +132,7 @@ export function MobileDrawer({
                 <ChevronsUpDown className="ml-auto size-4 shrink-0 text-muted-foreground" />
               </DropdownMenuTrigger>
               <DropdownMenuContent side="top" align="start" className="w-56">
-                <DropdownMenuItem onSelect={onToggleTheme}>
+                <DropdownMenuItem onSelect={toggleTheme}>
                   {dark ? <Sun /> : <Moon />}
                   {dark ? "Tema claro" : "Tema oscuro"}
                 </DropdownMenuItem>
