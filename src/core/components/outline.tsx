@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 import type { RefObject } from "react"
 import { List } from "lucide-react"
+import { useDebounced } from "@/core/lib/hooks/use-debounced"
 import { cn } from "@/core/lib/utils"
 import { Popover, PopoverContent, PopoverTrigger } from "@/core/ui/popover"
 
@@ -23,25 +24,23 @@ export function Outline({
   const [headings, setHeadings] = useState<Heading[]>([])
   const [active, setActive] = useState(0)
   const activeItem = useRef<HTMLButtonElement>(null)
+  const scanned = useDebounced(version, 300)
 
   // Rescaneo con debounce: el editor avisa por `version` cada vez que cambia el contenido, no hace
   // falta un MutationObserver.
   // h1-h4, todos siempre. El nivel se normaliza contra el más alto presente, así una nota con solo
   // h3 no sangra de más.
   useEffect(() => {
-    const t = setTimeout(() => {
-      const els = [...(host.current?.querySelectorAll<HTMLElement>("h1, h2, h3, h4") ?? [])]
-      const min = Math.min(...els.map((el) => Number(el.tagName[1])))
-      setHeadings(
-        els.map((el) => ({
-          el,
-          level: Number(el.tagName[1]) - min + 1,
-          text: el.textContent ?? "",
-        })),
-      )
-    }, 300)
-    return () => clearTimeout(t)
-  }, [host, version])
+    const els = [...(host.current?.querySelectorAll<HTMLElement>("h1, h2, h3, h4") ?? [])]
+    const min = Math.min(...els.map((el) => Number(el.tagName[1])))
+    setHeadings(
+      els.map((el) => ({
+        el,
+        level: Number(el.tagName[1]) - min + 1,
+        text: el.textContent ?? "",
+      })),
+    )
+  }, [host, scanned])
 
   // Activo: gana el último heading que cruzó el borde superior del scroller. El rootMargin recorta
   // la zona de intersección a la banda de arriba; si no queda ninguno adentro, sigue el anterior.
