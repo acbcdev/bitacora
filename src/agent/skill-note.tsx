@@ -11,6 +11,7 @@ import { Editor } from "@/core/components/editor"
 import { docToMarkdown, markdownToDoc } from "@/core/lib/tiptap-markdown"
 import { skillNameError, type EffectiveSkill } from "@/core/agent/skills"
 import { isEdited } from "@/agent/skill-index"
+import { useLatest } from "@/core/lib/hooks/use-latest"
 
 export type SkillDraft = Pick<EffectiveSkill, "name" | "description" | "prompt">
 
@@ -88,8 +89,7 @@ export function SkillNote({
     d.description.trim() !== saved.description ||
     d.prompt.trim() !== saved.prompt
 
-  const latest = useRef({ d, valid, dirty })
-  latest.current = { d, valid, dirty }
+  const latest = useLatest({ d, valid, dirty })
   // Tras Restaurar/Borrar el borrador local ya no vale: ni el debounce ni el flush lo reescriben.
   const discarded = useRef(false)
 

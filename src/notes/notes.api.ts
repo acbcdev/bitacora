@@ -3,6 +3,7 @@ import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-quer
 import { toast } from "sonner"
 import { store } from "@/core/store"
 import { notebookNotes, noteRefs } from "@/core/store/derive"
+import { useLatest } from "@/core/lib/hooks/use-latest"
 import { onExternalWrite, useSnapshot, useSnapshotMutation } from "@/core/lib/snapshot"
 import type { Note, TiptapDoc } from "@/core/types/database"
 
@@ -76,14 +77,7 @@ export function useNoteDraft(id: string | undefined, open = true) {
   const [savedAt, setSavedAt] = useState<string | null>(null)
   const doc = useRef<TiptapDoc>(EMPTY_DOC)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
-  const latest = useRef({ id, title })
-
-  // El ref no se muta durante el render (React puede descartar ese trabajo): se sincroniza
-  // post-commit. flush() solo corre desde timers/eventos/cleanups, siempre con el valor del
-  // commit anterior — o sea, el del draft saliente cuando cambia el id.
-  useEffect(() => {
-    latest.current = { id, title }
-  })
+  const latest = useLatest({ id, title })
 
   // Reset del draft SOLO al abrir otra nota: keyea al id (ADR 0015), no a la identidad del
   // objeto de la query. Con [note], el refetch del autosave (onSuccess invalida ["note", id])
@@ -116,14 +110,17 @@ export function useNoteDraft(id: string | undefined, open = true) {
       doc.current = fresh.content
       setRev((r) => r + 1)
     })
-  }, [id, qc])
+  }, [id, qc, latest])
 
   // Guarda lo pendiente (y solo eso). Lee refs: sirve igual como cleanup.
   function flush() {
+    flushFor(latest.current.id)
+  }
+  function flushFor(noteId: string | undefined) {
     if (timer.current === undefined) return
     clearTimeout(timer.current)
     timer.current = undefined
-    const { id: noteId, title: t } = latest.current
+    const t = latest.current.title
     if (!noteId) return
     update.mutate(
       { id: noteId, title: t, content: doc.current },
@@ -131,10 +128,11 @@ export function useNoteDraft(id: string | undefined, open = true) {
     )
   }
 
-  // Cambiar de nota o desmontar con tipeo pendiente: el cleanup corre ANTES de que `latest` y
-  // `doc` pasen a la nota nueva, así guarda el draft saliente.
-  // oxlint-disable-next-line react-hooks/exhaustive-deps -- flush lee solo refs; keyea a [id].
-  useEffect(() => flush, [id])
+  // Cambiar de nota o desmontar con tipeo pendiente: el cleanup corre ANTES de que `doc` pase a
+  // la nota nueva, así guarda el draft saliente. `latest` (layout effect) ya apunta al id nuevo
+  // cuando corre este cleanup: el id saliente llega por la closure del effect.
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- flushFor lee solo refs; keyea a [id].
+  useEffect(() => () => flushFor(id), [id])
 
   // Flanco true→false de `open` (o desmontaje): el cleanup solo existe mientras estuvo abierto.
   // oxlint-disable-next-line react-hooks/exhaustive-deps -- flush lee solo refs.

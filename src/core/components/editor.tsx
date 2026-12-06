@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useImperativeHandle, useRef, useState } from "react"
 import type { Ref } from "react"
 import { useKey } from "@/core/lib/hooks/use-key"
+import { useLatest } from "@/core/lib/hooks/use-latest"
 import { EditorContent, ReactNodeViewRenderer, useEditor } from "@tiptap/react"
 import type { Content } from "@tiptap/react"
 import StarterKit from "@tiptap/starter-kit"
@@ -149,14 +150,8 @@ export function Editor({
   const [lbOpen, setLbOpen] = useState(false)
   const [lbIndex, setLbIndex] = useState(0)
   const [lbImages, setLbImages] = useState<LightboxImage[]>([])
-  const lbOpenRef = useRef(lbOpen)
-  useEffect(() => {
-    lbOpenRef.current = lbOpen
-  }, [lbOpen])
+  const lbOpenRef = useLatest(lbOpen)
 
-  const openLightboxRef = useRef<(src: string, alt?: string, docOverride?: TiptapDoc) => void>(
-    () => {},
-  )
   // onClick de las Ecuaciones solo recibe (node, pos): el editor llega por ref. Se asigna desde
   // lo que devuelve useEditor, no en onCreate: ese dispara también en instancias que nunca se
   // montan, y su `.view` revienta en nodeDOM.
@@ -357,9 +352,8 @@ export function Editor({
     },
     [editor, content],
   )
-  useEffect(() => {
-    openLightboxRef.current = openLightbox
-  }, [openLightbox])
+  // useEditor (arriba) lo lee desde sus handlers, que corren después del commit.
+  const openLightboxRef = useLatest(openLightbox)
 
   // Un solo Esc saca el foco del editor; dentro de un Dialog el siguiente lo cierra.
   // Capture en window (mismo truco que field-pill.tsx): Radix escucha en capture de document,
@@ -399,7 +393,7 @@ export function Editor({
     }
     el.addEventListener("click", handler)
     return () => el.removeEventListener("click", handler)
-  }, [])
+  }, [openLightboxRef])
 
   useImperativeHandle(
     ref,
