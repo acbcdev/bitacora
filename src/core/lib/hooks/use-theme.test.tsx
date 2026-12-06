@@ -81,3 +81,17 @@ test("un cambio desde otra pestaña mueve la clase y el valor", () => {
   expect(document.documentElement).not.toHaveClass("dark")
   expect(meta.content).toBe("#f3f3f0")
 })
+
+test("un clear() desde otra pestaña (key null) vuelve al default oscuro", () => {
+  localStorage.setItem("bita-theme", "light")
+  document.documentElement.classList.remove("dark")
+  const { result } = renderHook(() => useTheme())
+  expect(result.current[0]).toBe(false)
+  act(() => {
+    localStorage.clear()
+    window.dispatchEvent(new StorageEvent("storage", { key: null, newValue: null }))
+  })
+  expect(result.current[0]).toBe(true)
+  expect(document.documentElement).toHaveClass("dark")
+  expect(meta.content).toBe("#131315")
+})

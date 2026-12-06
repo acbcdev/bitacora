@@ -33,6 +33,7 @@ export function AboutPage() {
   const { data: persisted } = useQuery({
     queryKey: ["storage-persisted"],
     queryFn: async () => (await navigator.storage?.persisted?.()) ?? null,
+    refetchOnWindowFocus: false,
   })
   const standalone = matchMedia("(display-mode: standalone)").matches
   return (

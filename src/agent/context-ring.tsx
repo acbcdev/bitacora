@@ -93,6 +93,7 @@ export function ContextRing({
     queryKey: ["ollama-window", provider.id, provider.baseUrl, modelId, meter],
     queryFn: () => ollamaWindow(provider, modelId).then((n) => n ?? null),
     placeholderData: keepPreviousData,
+    refetchOnWindowFocus: false, // el efecto de antes corría una vez por turno, no por foco
   })
   const size = runtime ?? info?.context
   const p = meter && size ? Math.min(1, context / size) : undefined

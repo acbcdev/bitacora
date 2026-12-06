@@ -313,3 +313,17 @@ test("Tab fuera de lista inserta 4 espacios y no saca el foco", async () => {
   fireEvent.keyDown(view.dom, { key: "Tab", shiftKey: true })
   expect(pm.textContent).not.toContain("    hola")
 })
+
+// El Outline escanea al montar, sin delay: el DOM de Tiptap tiene que estar en el host para
+// entonces. Una nota guardada con headings muestra el rail sin esperar a la primera edición.
+test("una nota guardada con headings muestra el rail sin editar", async () => {
+  const h = (level: number, text: string) => ({
+    type: "heading",
+    attrs: { level },
+    content: [{ type: "text", text }],
+  })
+  const saved = { type: "doc", content: [h(1, "Uno"), h(2, "Dos"), h(2, "Tres")] } as TiptapDoc
+  const { container } = render(<Editor content={saved} />)
+
+  await waitFor(() => expect(container.querySelectorAll("[data-outline-tick]")).toHaveLength(3))
+})

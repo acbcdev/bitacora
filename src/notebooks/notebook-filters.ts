@@ -45,6 +45,8 @@ function reducer(s: State, a: Action): State {
     case "q":
       return { ...s, q: a.q }
     case "search":
+      // Tipear y volver al mismo texto no cambia nada: no resetea página ni selección.
+      if (s.q === s.debouncedQ) return s
       return { ...s, debouncedQ: s.q, page: 1, selected: 0 }
     case "status":
       return { ...s, status: a.status, page: 1, selected: 0 }

@@ -16,10 +16,11 @@ function applyTheme(dark: boolean) {
   if (meta) meta.content = dark ? "#131315" : "#f3f3f0"
 }
 
-// `storage` sólo dispara en las OTRAS pestañas: el valor lo sincroniza useStored, la clase la
-// sincroniza esto. Un solo listener de módulo, no uno por consumidor.
+// `storage` sólo dispara en las OTRAS pestañas. useStored sincroniza el VALOR (re-render), pero
+// la clase `dark` y el meta viven fuera de React: los aplica este listener, uno de módulo y no
+// uno por consumidor. `key === null` = localStorage.clear() en otra pestaña: vuelve al default.
 window.addEventListener("storage", (e) => {
-  if (e.key === KEY) applyTheme(codec.parse(e.newValue))
+  if (e.key === KEY || e.key === null) applyTheme(codec.parse(e.newValue))
 })
 
 // El efecto en el DOM vive en toggle, no en un effect: corre una vez por click, no por consumidor.
