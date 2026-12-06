@@ -5,10 +5,10 @@ import { Input } from "@/core/ui/input"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/core/ui/tooltip"
 import { cn } from "@/core/lib/utils"
 import type { ModelEntry } from "@/core/agent/provider"
+import { filterModels, NO_FILTERS, type Filters } from "@/agent/filter-models"
 
 // Desde acá el filtro "N activos" aparece; con menos modelos sobra.
 const FILTER_FROM = 8
-const RECENT_MS = 365 * 24 * 3600 * 1000
 
 const usd = (p: number) => `$${+p.toFixed(2)}`
 const tokens = (n: number) => (n >= 1e6 ? `${+(n / 1e6).toFixed(1)}M` : `${Math.round(n / 1e3)}k`)
@@ -104,30 +104,21 @@ export function ProviderModels({
   models: ModelEntry[]
   onChange: (models: ModelEntry[]) => void
 }) {
-  const [q, setQ] = useState("")
-  const [onlyActive, setOnlyActive] = useState(false)
-  const [tools, setTools] = useState(false)
-  const [vision, setVision] = useState(false)
-  const [recent, setRecent] = useState(false)
+  const [filters, setFilters] = useState<Filters>(NO_FILTERS)
+  const { q, onlyActive, tools, vision, recent } = filters
+  const toggleFlag = (k: Exclude<keyof Filters, "q">) => setFilters((f) => ({ ...f, [k]: !f[k] }))
   const list = useRef<HTMLDivElement>(null)
   const search = useRef<HTMLInputElement>(null)
 
   const needle = q.trim().toLowerCase()
-  const shown = models.filter(
-    (m) =>
-      m.id.toLowerCase().includes(needle) &&
-      (!onlyActive || m.visible) &&
-      (!tools || m.caps?.tools) &&
-      (!vision || m.caps?.vision) &&
-      (!recent || (m.info?.created ?? 0) * 1000 >= Date.now() - RECENT_MS),
-  )
+  const shown = filterModels(models, filters, Date.now())
   const shownOn = shown.filter((m) => m.visible).length
   const head: BoxState = shownOn === 0 ? "off" : shownOn === shown.length ? "on" : "mixed"
   const createRow = needle !== "" && !models.some((m) => m.id === q.trim())
   const hasCaps = models.some((m) => m.caps?.tools || m.caps?.vision)
   const hasDates = models.some((m) => m.info?.created)
   const canFilter = models.length > FILTER_FROM
-  const filtering = onlyActive || tools || vision || recent
+  const filtering = [onlyActive, tools, vision, recent].some(Boolean)
 
   const setMany = (ids: Set<string>, visible: boolean) =>
     onChange(models.map((m) => (ids.has(m.id) ? { ...m, visible } : m)))
@@ -140,7 +131,7 @@ export function ProviderModels({
         ? models.map((m) => (m.id === id ? { ...m, visible: true } : m))
         : [{ id, visible: true }, ...models],
     )
-    setQ("")
+    setFilters((f) => ({ ...f, q: "" }))
   }
 
   // ↑/↓ recorren las filas; ↑ desde la primera vuelve al buscador.
@@ -166,7 +157,7 @@ export function ProviderModels({
               : "Agregar un id de modelo a mano…"
           }
           value={q}
-          onChange={(e) => setQ(e.target.value)}
+          onChange={(e) => setFilters((f) => ({ ...f, q: e.target.value }))}
           onKeyDown={(e) => {
             if (e.key === "Enter") {
               e.preventDefault()
@@ -178,16 +169,16 @@ export function ProviderModels({
           }}
         />
         {hasDates && (
-          <CapToggle on={recent} label="Solo del último año" onClick={() => setRecent((v) => !v)}>
+          <CapToggle on={recent} label="Solo del último año" onClick={() => toggleFlag("recent")}>
             <CalendarClock />
           </CapToggle>
         )}
         {hasCaps && (
           <>
-            <CapToggle on={tools} label="Solo con herramientas" onClick={() => setTools((v) => !v)}>
+            <CapToggle on={tools} label="Solo con herramientas" onClick={() => toggleFlag("tools")}>
               <Wrench />
             </CapToggle>
-            <CapToggle on={vision} label="Solo con visión" onClick={() => setVision((v) => !v)}>
+            <CapToggle on={vision} label="Solo con visión" onClick={() => toggleFlag("vision")}>
               <Eye />
             </CapToggle>
           </>
@@ -217,7 +208,7 @@ export function ProviderModels({
               <button
                 type="button"
                 aria-pressed={onlyActive}
-                onClick={() => setOnlyActive((v) => !v)}
+                onClick={() => toggleFlag("onlyActive")}
                 className={cn(
                   "cursor-pointer rounded-sm underline-offset-4 transition-colors hover:text-foreground",
                   onlyActive ? "text-foreground underline" : "hover:underline",
@@ -235,12 +226,7 @@ export function ProviderModels({
               type="button"
               size="xs"
               variant="ghost"
-              onClick={() => (
-                setOnlyActive(false),
-                setTools(false),
-                setVision(false),
-                setRecent(false)
-              )}
+              onClick={() => setFilters((f) => ({ ...NO_FILTERS, q: f.q }))}
             >
               Limpiar
             </Button>
