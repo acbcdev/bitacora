@@ -43,7 +43,7 @@ function useSection(
     }
     calc()
     // El contenido carga async y cambia de alto: recalcular cuando cambia.
-    const ro = new ResizeObserver(calc)
+    const ro = new ResizeObserver(() => calc())
     for (const c of main.children) ro.observe(c)
     return () => ro.disconnect()
   }, [scroller, on])

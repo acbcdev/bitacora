@@ -1,5 +1,4 @@
-import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react"
-import { useEventListener } from "@/core/lib/hooks/use-event-listener"
+import { useEffect, useRef, useState } from "react"
 import { GripVerticalIcon } from "lucide-react"
 import { Plugin, PluginKey } from "@tiptap/pm/state"
 import { Decoration, DecorationSet } from "@tiptap/pm/view"
@@ -250,33 +249,28 @@ export function BlockTouch({ editor }: { editor: Editor }) {
     return () => document.body.removeAttribute("data-editing")
   }, [focused])
 
-  // El asa va centrada en la primera línea del bloque del cursor.
-  const place = useEffectEvent(() => {
-    const c = currentBlock(editor)
-    if (!c) return setHandleY(null)
-    const r = editor.view.coordsAtPos(c.pos + 1)
-    setHandleY((r.top + r.bottom) / 2)
-  })
-  // El scroller (<main>) se resuelve dentro del effect del hook: el editor puede no estar montado
-  // todavía en el render. Un getter hace de ref.
-  const scroller = useMemo(
-    () => ({
-      get current() {
-        return editor.view.dom.closest("main")
-      },
-    }),
-    [editor],
-  )
+  // El asa va centrada en la primera línea del bloque del cursor. `place` solo toca `editor` (estable)
+  // y un setter: vive adentro del effect, lo llaman el editor y el scroll, fuera de React.
+  // El scroller (<main>) se resuelve acá y no con useEventListener: el editor puede no estar
+  // montado todavía en el render, y no hay un elemento propio donde colgar un callback ref.
   useEffect(() => {
+    const place = () => {
+      const c = currentBlock(editor)
+      if (!c) return setHandleY(null)
+      const r = editor.view.coordsAtPos(c.pos + 1)
+      setHandleY((r.top + r.bottom) / 2)
+    }
     place()
     editor.on("selectionUpdate", place)
     editor.on("transaction", place)
+    const scroller = editor.view.dom.closest("main")
+    scroller?.addEventListener("scroll", place, { passive: true })
     return () => {
       editor.off("selectionUpdate", place)
       editor.off("transaction", place)
+      scroller?.removeEventListener("scroll", place)
     }
   }, [editor])
-  useEventListener(scroller, "scroll", place, { passive: true })
 
   // Asa: tap = sheet; mover >8px = empieza el drag de ese bloque.
   function onHandleDown(e: React.PointerEvent) {
