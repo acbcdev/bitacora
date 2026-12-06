@@ -20,8 +20,9 @@ export function ReadGoalForm() {
   // queda el botón: crear es una decisión, editar no.
   const settled = useDebounced(target, 800)
   useEffect(() => {
-    if (!goal || value === null || settled !== target || settled === goal.target) return
-    mutate({ id: goal.habit.id, target: settled }, { onSuccess: () => setValue(null) })
+    const typing = settled !== target // el debounce todavía no alcanzó al input
+    if (!goal || value === null || typing || target === goal.target) return
+    mutate({ id: goal.habit.id, target }, { onSuccess: () => setValue(null) })
   }, [goal, value, target, settled, mutate])
 
   return (

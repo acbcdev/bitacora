@@ -112,7 +112,8 @@ export function useNoteDraft(id: string | undefined, open = true) {
     })
   }, [id, qc, latest])
 
-  // Guarda lo pendiente (y solo eso). Lee refs: sirve igual como cleanup.
+  // Guarda lo pendiente (y solo eso). flush() guarda la nota del commit actual; flushFor(id), la de
+  // un id dado (el saliente, desde el cleanup de abajo).
   function flush() {
     flushFor(latest.current.id)
   }
@@ -130,7 +131,10 @@ export function useNoteDraft(id: string | undefined, open = true) {
 
   // Cambiar de nota o desmontar con tipeo pendiente: el cleanup corre ANTES de que `doc` pase a
   // la nota nueva, así guarda el draft saliente. `latest` (layout effect) ya apunta al id nuevo
-  // cuando corre este cleanup: el id saliente llega por la closure del effect.
+  // cuando corre este cleanup: el id saliente llega por la closure del effect. El título NO: acá
+  // `latest.current.title` sigue siendo el SALIENTE, porque el reset (setTitle del effect de
+  // arriba) corre en un effect pasivo DESPUÉS de todos los cleanups. Si ese reset pasara a ser
+  // síncrono, este flush guardaría el título de la nota nueva sobre la vieja.
   // oxlint-disable-next-line react-hooks/exhaustive-deps -- flushFor lee solo refs; keyea a [id].
   useEffect(() => () => flushFor(id), [id])
 

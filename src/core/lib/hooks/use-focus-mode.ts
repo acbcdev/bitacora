@@ -22,11 +22,12 @@ export function useFocusMode() {
 
   // Fullscreen nativo mejor-effort (ponytail: sin prefijos webkit, Safari 16.4+ va sin ellos).
   // requestFullscreen exige gesto del usuario: sin él la promesa rechaza, catch y el layout
-  // sin chrome queda igual. Esc del browser dispara fullscreenchange y apaga el modo.
+  // sin chrome queda igual.
   useEffect(() => {
     if (focus) document.documentElement.requestFullscreen().catch(() => {})
     else if (document.fullscreenElement) void document.exitFullscreen()
   }, [focus])
+  // Esc del browser dispara fullscreenchange y apaga el modo.
   useEventListener(document, "fullscreenchange", () => {
     if (!document.fullscreenElement) setFocus(false)
   })

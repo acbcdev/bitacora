@@ -28,7 +28,7 @@ export function HabitZoom({
 }) {
   // Fullscreen nativo + wake lock, mejor-effort (mismo criterio que use-focus-mode): el effect
   // corre dentro de la activación del click que abrió. iPhone no tiene requestFullscreen sobre
-  // elementos — queda el overlay fixed. Esc del browser sale del fullscreen → cerramos.
+  // elementos — queda el overlay fixed.
   useEffect(() => {
     document.documentElement.requestFullscreen?.().catch(() => {})
     let lock: WakeLockSentinel | undefined
@@ -42,6 +42,7 @@ export function HabitZoom({
       void lock?.release()
     }
   }, [])
+  // Esc del browser sale del fullscreen → cerramos (solo si llegó a entrar: iPhone nunca entra).
   const wasFull = useRef(false)
   useEventListener(document, "fullscreenchange", () => {
     if (document.fullscreenElement) wasFull.current = true
