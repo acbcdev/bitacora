@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useMemo, useState } from "react"
 import { LayoutGrid, List, Pause, Plus, Settings2, Target } from "lucide-react"
 import { Button } from "@/core/ui/button"
 import { ViewPill } from "@/core/components/view-pill"
@@ -14,7 +14,7 @@ import {
 import { NotebookIcon } from "@/notebooks/notebook-icon"
 import { todayKey, useToday } from "@/core/lib/day"
 import { HabitsSkeleton } from "@/core/components/skeletons"
-import { forceLoading, saveSample } from "@/core/lib/sample"
+import { forceLoading, useSaveSample } from "@/core/lib/sample"
 import { cn } from "@/core/lib/utils"
 import { useSafeHotkeys } from "@/core/lib/hooks/use-safe-hotkeys"
 import { deriveHabit, meets, parseDay, type HabitState } from "@/habits/habits"
@@ -67,9 +67,7 @@ export function HabitTiles() {
     [toggle, setDay],
   )
 
-  useEffect(() => {
-    if (logReady) saveSample({ habits: entries.length })
-  }, [logReady, entries.length])
+  useSaveSample(logReady, { habits: entries.length })
 
   // Sin el log no se dibuja nada. El +1 y el toggle se calculan sobre lo de hoy y el target
   // congelado sale de ese mismo cache: con el log a medio cargar, un click escribiría `amount: 1`

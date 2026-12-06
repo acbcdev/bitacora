@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react"
+import { useMemo, useState } from "react"
 import {
   Check,
   MessageSquare,
@@ -18,7 +18,7 @@ import {
 } from "lucide-react"
 import { NavLink, useLocation, useNavigate } from "react-router-dom"
 import { SidebarGroupSkeleton } from "@/core/components/skeletons"
-import { readSample, saveSample } from "@/core/lib/sample"
+import { readSample, useSaveSample } from "@/core/lib/sample"
 import { store } from "@/core/store"
 import { CHATS_KEY, chatTitle, parseChats } from "@/core/agent/chats"
 import { useStored } from "@/core/lib/hooks/use-stored"
@@ -126,27 +126,14 @@ export function Sidebar({
     [rawChats],
   )
   // Filas y abierto/cerrado de cada grupo (sample.ts): el skeleton dibuja lo que el usuario dejó.
-  useEffect(() => {
-    if (loading) return
-    saveSample({
-      sidebar: {
-        pinned: { rows: pinned.length, open: fijadoOpen },
-        active: { rows: active.length, open: activosOpen },
-        recent: { rows: recent.length, open: recientesOpen },
-        chats: { rows: chats.length, open: chatsOpen },
-      },
-    })
-  }, [
-    loading,
-    pinned.length,
-    active.length,
-    recent.length,
-    chats.length,
-    fijadoOpen,
-    activosOpen,
-    recientesOpen,
-    chatsOpen,
-  ])
+  useSaveSample(!loading, {
+    sidebar: {
+      pinned: { rows: pinned.length, open: fijadoOpen },
+      active: { rows: active.length, open: activosOpen },
+      recent: { rows: recent.length, open: recientesOpen },
+      chats: { rows: chats.length, open: chatsOpen },
+    },
+  })
   const { pathname } = useLocation()
   const local = store.mode === "local"
   const ThemeIcon = dark ? Sun : Moon

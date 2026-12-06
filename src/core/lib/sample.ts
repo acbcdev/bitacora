@@ -1,3 +1,5 @@
+import { useEffect } from "react"
+
 // Última forma vista de cada pantalla (cuántos hábitos, filas, qué grupos del sidebar estaban
 // abiertos), para que los skeletons dibujen lo que va a haber y no salte el layout al cargar.
 // Un solo objeto en una sola key: agregar un campo es tocar `Sample` y `DEFAULTS`, nada más.
@@ -33,6 +35,15 @@ export function readSample(): Sample {
 
 export function saveSample(patch: Partial<Sample>) {
   localStorage.setItem(KEY, JSON.stringify({ ...readSample(), ...patch }))
+}
+
+// Guarda el patch cuando `ready` y su contenido cambia. El objeto patch es nuevo en cada render,
+// así que la dep es el JSON (null si no está listo) y no el objeto.
+export function useSaveSample(ready: boolean, patch: Partial<Sample>) {
+  const json = ready ? JSON.stringify(patch) : null
+  useEffect(() => {
+    if (json) saveSample(JSON.parse(json))
+  }, [json])
 }
 
 // Debug: `localStorage.setItem("bitacora:debug-loading", "1")` + recargar deja los skeletons fijos.
