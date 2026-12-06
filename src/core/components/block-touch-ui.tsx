@@ -40,8 +40,15 @@ function useKeyboardInset() {
 }
 
 // "+" en touch: además abre el Menú slash tipeando "/" (sin teclado a mano, ahorra tipearlo).
-const insertWithSlash = (e: Editor, t: BlockTarget | null) => {
-  if (t && insertBelow(e, t)) e.commands.insertContent("/")
+const insertWithSlash = (e: Editor, t: BlockTarget) => {
+  if (insertBelow(e, t)) e.commands.insertContent("/")
+}
+
+// El target se resuelve al tocar, no en el render: la barra no re-renderiza al tipear y un
+// target capturado antes queda viejo (isLive lo rechaza y la acción no hace nada).
+const onBlock = (e: Editor, fn: (t: BlockTarget) => unknown) => () => {
+  const t = currentBlock(e)
+  if (t) fn(t)
 }
 
 // Barra pegada arriba del teclado (como Notion). pointerdown preventDefault en toda la barra:
@@ -49,7 +56,7 @@ const insertWithSlash = (e: Editor, t: BlockTarget | null) => {
 export function BlockBar({ editor }: { editor: Editor }) {
   const inset = useKeyboardInset()
   const [convert, setConvert] = useState(false)
-  const target = currentBlock(editor)
+  const on = (fn: (t: BlockTarget) => unknown) => onBlock(editor, fn)
   return (
     <div
       onPointerDown={(e) => e.preventDefault()}
@@ -68,7 +75,7 @@ export function BlockBar({ editor }: { editor: Editor }) {
               aria-label={c.label}
               disabled={!c.can(editor)}
               onClick={() => {
-                if (target) c.apply(editor, target)
+                on((t) => c.apply(editor, t))()
                 setConvert(false)
               }}
             >
@@ -81,7 +88,7 @@ export function BlockBar({ editor }: { editor: Editor }) {
           <button
             className={BTN}
             aria-label="Insertar bloque"
-            onClick={() => insertWithSlash(editor, target)}
+            onClick={on((t) => insertWithSlash(editor, t))}
           >
             <PlusIcon />
           </button>
@@ -91,14 +98,14 @@ export function BlockBar({ editor }: { editor: Editor }) {
           <button
             className={BTN}
             aria-label="Duplicar bloque"
-            onClick={() => target && duplicate(editor, target)}
+            onClick={on((t) => duplicate(editor, t))}
           >
             <CopyIcon />
           </button>
           <button
             className={cn(BTN, "text-destructive")}
             aria-label="Borrar bloque"
-            onClick={() => target && removeBlock(editor, target)}
+            onClick={on((t) => removeBlock(editor, t))}
           >
             <Trash2Icon />
           </button>
@@ -126,10 +133,9 @@ export function BlockSheet({
   open: boolean
   onClose: () => void
 }) {
-  const target = open ? currentBlock(editor) : null
-  const run = (fn: () => void) => () => {
+  const run = (fn: (t: BlockTarget) => unknown) => () => {
     onClose()
-    setTimeout(fn, 50)
+    setTimeout(onBlock(editor, fn), 50)
   }
   return (
     <Drawer open={open} onOpenChange={(o) => !o && onClose()}>
@@ -148,7 +154,7 @@ export function BlockSheet({
             <button
               key={c.label}
               disabled={!c.can(editor)}
-              onClick={run(() => target && c.apply(editor, target))}
+              onClick={run((t) => c.apply(editor, t))}
               className="flex h-14 min-w-16 shrink-0 cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border text-2xs text-muted-foreground transition-[background-color,scale] duration-150 ease-out active:scale-95 active:bg-muted disabled:opacity-40 [&_svg]:size-4 [&_svg]:text-foreground"
             >
               {c.icon}
@@ -157,15 +163,15 @@ export function BlockSheet({
           ))}
         </div>
         <div className="border-t px-2 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
-          <button className={ROW} onClick={run(() => insertWithSlash(editor, target))}>
+          <button className={ROW} onClick={run((t) => insertWithSlash(editor, t))}>
             <PlusIcon /> Insertar debajo
           </button>
-          <button className={ROW} onClick={run(() => target && duplicate(editor, target))}>
+          <button className={ROW} onClick={run((t) => duplicate(editor, t))}>
             <CopyIcon /> Duplicar
           </button>
           <button
             className={cn(ROW, "text-destructive [&_svg]:text-destructive")}
-            onClick={run(() => target && removeBlock(editor, target))}
+            onClick={run((t) => removeBlock(editor, t))}
           >
             <Trash2Icon /> Borrar
           </button>

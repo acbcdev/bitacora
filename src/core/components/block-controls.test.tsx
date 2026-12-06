@@ -208,6 +208,29 @@ test("+ de la barra touch inserta debajo y abre el Menú slash", async () => {
   }
 })
 
+test("barra touch: Borrar después de tipear borra el bloque del cursor", async () => {
+  const w = window.innerWidth
+  window.innerWidth = 390
+  try {
+    const { container } = render(
+      <Editor
+        content={{ type: "doc", content: [para("Uno"), para("Dos")] } as TiptapDoc}
+        touchBlocks
+      />,
+    )
+    const pm = await waitFor(() => container.querySelector<HTMLElement>(".ProseMirror")!)
+    const view = (pm as HTMLElement & { editor: { view: EditorView } }).editor.view
+    pm.focus()
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, 2)))
+    await screen.findByRole("button", { name: "Borrar bloque" })
+    view.dispatch(view.state.tr.insertText("x")) // tipear: el nodo del bloque cambia
+    fireEvent.click(screen.getByRole("button", { name: "Borrar bloque" }))
+    await waitFor(() => expect(view.state.doc.textContent).toBe("Dos"))
+  } finally {
+    window.innerWidth = w
+  }
+})
+
 describe("menú del ⋮⋮", () => {
   // mousedown selecciona el bloque (node-range); Enter abre el menú (Radix keydown).
   const openMenu = async (view: EditorView, text: string, outer?: string) => {
