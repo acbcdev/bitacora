@@ -64,7 +64,7 @@ export function useAgentChat(provider: ProviderConfig, modelId: string) {
   // Texto y razonamiento del paso en curso, mientras llegan (streaming).
   const [live, setLive] = useState({ text: "", reasoning: "" })
   const [turnState, setTurnState] = useState(IDLE)
-  const patch = (p: Partial<TurnState>) => setTurnState((t) => ({ ...t, ...p }))
+  const patchTurn = (p: Partial<TurnState>) => setTurnState((t) => ({ ...t, ...p }))
   const { proposal } = turnState
   // useState lazy: se crea una sola vez (useMemo es solo una pista, React puede descartarla).
   const [session] = useState(() => createSession(store))
@@ -72,8 +72,10 @@ export function useAgentChat(provider: ProviderConfig, modelId: string) {
   const [meter, setMeter] = useState<Meter | null>(null)
   const abort = useRef<AbortController | null>(null)
   const qc = useQueryClient()
-  const syncUndo = () => patch({ undoable: session.canUndo() ? session.last() : [] })
-  const fail = (e: unknown) => patch({ error: e instanceof Error ? e.message : String(e) })
+  const syncUndo = () => patchTurn({ undoable: session.canUndo() ? session.last() : [] })
+  // `retryable`: el error vino de un turno (no de aprobar/deshacer).
+  const fail = (e: unknown, retryable = false) =>
+    patchTurn({ error: e instanceof Error ? e.message : String(e), retryable })
   const approval = useApprovalLevel()
   const skills = useSkills()
 
@@ -88,7 +90,7 @@ export function useAgentChat(provider: ProviderConfig, modelId: string) {
     persist(chatId, next)
     setBusy(true)
     // Lo del turno anterior se va; el undo y su banner son del hilo y se quedan.
-    patch({ error: null, retryable: false, malformed: null, proposal: null })
+    patchTurn({ error: null, retryable: false, malformed: null, proposal: null })
     const ctl = new AbortController()
     abort.current = ctl
     try {
@@ -127,7 +129,7 @@ export function useAgentChat(provider: ProviderConfig, modelId: string) {
       setMessages(done)
       persist(chatId, done, m)
       setMeter(m)
-      patch({
+      patchTurn({
         last: turn,
         malformed: turn.finish === "malformed" ? (turn.malformed ?? "") : null,
         proposal: turn.proposal ? { value: turn.proposal, status: "pending" } : null,
@@ -135,7 +137,7 @@ export function useAgentChat(provider: ProviderConfig, modelId: string) {
     } catch (e) {
       if (deleted.current.has(chatId)) return // el abort del borrado no es un error
       // Error crudo del Proveedor (401, CORS, red): el usuario necesita verlo tal cual.
-      patch({ error: e instanceof Error ? e.message : String(e), retryable: true })
+      fail(e, true)
     } finally {
       // Puede haber auto-aplicado escrituras: la UI relee.
       refresh()
@@ -171,7 +173,7 @@ export function useAgentChat(provider: ProviderConfig, modelId: string) {
     if (proposal?.status !== "pending") return
     try {
       await session.apply(edited ?? proposal.value)
-      patch({ proposal: { ...proposal, status: "applied" }, blocked: null })
+      patchTurn({ proposal: { ...proposal, status: "applied" }, blocked: null })
     } catch (e) {
       fail(e)
     }
@@ -183,7 +185,7 @@ export function useAgentChat(provider: ProviderConfig, modelId: string) {
   async function undo(force = false) {
     try {
       const r: UndoResult = await session.undo({ force })
-      patch({ blocked: r.status === "changed" ? r.labels : null })
+      patchTurn({ blocked: r.status === "changed" ? r.labels : null })
     } catch (e) {
       fail(e)
     }
@@ -226,7 +228,8 @@ export function useAgentChat(provider: ProviderConfig, modelId: string) {
   }
 
   const discard = () => {
-    if (proposal?.status === "pending") patch({ proposal: { ...proposal, status: "discarded" } })
+    if (proposal?.status === "pending")
+      patchTurn({ proposal: { ...proposal, status: "discarded" } })
   }
 
   return {

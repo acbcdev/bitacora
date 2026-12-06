@@ -98,36 +98,41 @@ describe("historial", () => {
     await act(() => result.current.send("primero", null as never))
     const first = result.current.chatId
     act(() => result.current.discard())
+    const idle = () => {
+      const { error, retryable, malformed, last, proposal, blocked, undoable } = result.current
+      expect({ error, retryable, malformed, last, proposal, blocked, undoable }).toEqual({
+        error: null,
+        retryable: false,
+        malformed: null,
+        last: null,
+        proposal: null,
+        blocked: null,
+        undoable: [],
+      })
+    }
+
+    // Un Chat que termina en error.
     act(() => result.current.reset())
-
-    next = "malformed"
-    await act(() => result.current.send("a", null as never))
-    expect(result.current.malformed).toBe("{bad json")
-    expect(result.current.proposal?.status).toBe("pending")
-    act(() => result.current.discard())
-
     next = "error"
-    await act(() => result.current.send("b", null as never))
-    // Un turno nuevo limpia la línea mal formada y la Propuesta del anterior.
-    expect(result.current.malformed).toBeNull()
-    expect(result.current.proposal).toBeNull()
+    await act(() => result.current.send("a", null as never))
     expect(result.current.error).toBe("401 Unauthorized")
     expect(result.current.retryable).toBe(true)
-    expect(result.current.last).not.toBeNull()
-    expect(result.current.undoable).not.toEqual([])
+    act(() => result.current.openChat(first))
+    idle()
 
+    // Otro que deja una línea mal formada y una Propuesta (descartada: la pendiente bloquea el cambio).
+    act(() => result.current.reset())
+    next = "malformed"
+    await act(() => result.current.send("b", null as never))
+    // Correr un turno ya limpió el error del anterior.
+    expect(result.current.error).toBeNull()
+    expect(result.current.malformed).toBe("{bad json")
+    expect(result.current.undoable).not.toEqual([])
+    act(() => result.current.discard())
+    expect(result.current.proposal?.status).toBe("discarded")
     act(() => result.current.openChat(first))
     expect(result.current.chatId).toBe(first)
-    const { error, retryable, malformed, last, proposal, blocked, undoable } = result.current
-    expect({ error, retryable, malformed, last, proposal, blocked, undoable }).toEqual({
-      error: null,
-      retryable: false,
-      malformed: null,
-      last: null,
-      proposal: null,
-      blocked: null,
-      undoable: [],
-    })
+    idle()
   })
 
   test("persiste el chat, abrir uno vuelve a sus mensajes y borrar el activo pasa a uno nuevo", async () => {
