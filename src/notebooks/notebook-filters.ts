@@ -1,4 +1,4 @@
-import { useEffect, useState, type RefObject } from "react"
+import { useEffect, useReducer, type RefObject } from "react"
 import type { NotebookStatus } from "@/core/types/database"
 
 type Sort = "recientes" | "nombre" | "rondas"
@@ -7,83 +7,94 @@ export type { Sort }
 // El buscador dispara una query por cambio: sin debounce sería una RPC por tecla.
 const SEARCH_DEBOUNCE = 300
 
-// Estado de los controles de la database view (búsqueda debounced, estado, orden, página y
-// selección de teclado) con la regla de negocio: cambiar filtro/orden vuelve a la página 1
-// y suelta la selección — la página vieja puede no existir en el resultado filtrado y la
-// selección apuntaría a un notebook que ya no está.
-export function useNotebookFilters(searchRef: RefObject<HTMLInputElement | null>) {
-  const [q, setQ] = useState("")
-  const [debouncedQ, setDebouncedQ] = useState("")
-  const [status, setStatus] = useState<NotebookStatus | "todos">("todos")
-  const [sort, setSort] = useState<Sort>("recientes")
-  const [reverse, setReverse] = useState(false)
-  const [page, setPage] = useState(1)
-  const [selected, setSelected] = useState(0)
+type State = {
+  q: string
+  debouncedQ: string
+  status: NotebookStatus | "todos"
+  sort: Sort
+  reverse: boolean
+  page: number
+  selected: number
+}
 
-  // Al disparar la búsqueda por debounce (tipeo sin Enter) también vuelve a la página 1 y suelta
-  // la selección — la lista filtrada puede tener otras páginas y otra fila bajo el mismo índice.
-  // El timer re-armado tras cada debounce queda en no-op (q === debouncedQ).
+type Action =
+  | { type: "q"; q: string }
+  | { type: "search" }
+  | { type: "status"; status: State["status"] }
+  | { type: "sort"; sort: Sort }
+  | { type: "reverse" }
+  | { type: "page"; page: number }
+  | { type: "select"; update: (i: number) => number }
+
+const INITIAL: State = {
+  q: "",
+  debouncedQ: "",
+  status: "todos",
+  sort: "recientes",
+  reverse: false,
+  page: 1,
+  selected: 0,
+}
+
+// Cambiar filtro/orden/búsqueda vuelve a la página 1 y suelta la selección en la MISMA transición:
+// la página vieja puede no existir en el resultado filtrado y la selección apuntaría a un
+// notebook que ya no está. Navegar de página también suelta la selección (la fila i es otra).
+function reducer(s: State, a: Action): State {
+  switch (a.type) {
+    case "q":
+      return { ...s, q: a.q }
+    case "search":
+      return { ...s, debouncedQ: s.q, page: 1, selected: 0 }
+    case "status":
+      return { ...s, status: a.status, page: 1, selected: 0 }
+    // Elegir otro criterio vuelve a su dirección natural; la flecha la invierte.
+    case "sort":
+      return { ...s, sort: a.sort, reverse: false, page: 1, selected: 0 }
+    case "reverse":
+      return { ...s, reverse: !s.reverse, page: 1, selected: 0 }
+    case "page":
+      return { ...s, page: a.page, selected: 0 }
+    case "select":
+      return { ...s, selected: a.update(s.selected) }
+  }
+}
+
+// Estado de los controles de la database view (búsqueda debounced, estado, orden, página y
+// selección de teclado).
+export function useNotebookFilters(searchRef: RefObject<HTMLInputElement | null>) {
+  const [s, dispatch] = useReducer(reducer, INITIAL)
+  const { q, debouncedQ } = s
+
+  // Búsqueda por debounce (tipeo sin Enter): único efecto legítimo, hay un timer externo.
+  // Tras disparar queda en no-op (q === debouncedQ).
   useEffect(() => {
-    const t = setTimeout(() => {
-      if (q !== debouncedQ) {
-        setPage(1)
-        setSelected(0)
-      }
-      setDebouncedQ(q)
-    }, SEARCH_DEBOUNCE)
+    if (q === debouncedQ) return
+    const t = setTimeout(() => dispatch({ type: "search" }), SEARCH_DEBOUNCE)
     return () => clearTimeout(t)
   }, [q, debouncedQ])
 
-  // Enter dispara la búsqueda sin esperar el debounce; el timer pendiente después setea el
-  // mismo valor y no hace nada. Escape limpia y desenfoca.
+  // Enter dispara la búsqueda sin esperar el debounce. Escape limpia y desenfoca.
   function onSearchKey(e: React.KeyboardEvent<HTMLInputElement>) {
-    if (e.key === "Enter") return changeQ(q)
+    if (e.key === "Enter") return dispatch({ type: "search" })
     if (e.key !== "Escape") return
-    if (q) setQ("")
+    if (q) dispatch({ type: "q", q: "" })
     searchRef.current?.blur()
-  }
-  function changeQ(v: string) {
-    setDebouncedQ(v)
-    resetFilters()
-  }
-  function changeStatus(v: NotebookStatus | "todos") {
-    setStatus(v)
-    resetFilters()
-  }
-  // Elegir otro criterio vuelve a su dirección natural; la flecha la invierte.
-  function changeSort(v: Sort) {
-    setSort(v)
-    setReverse(false)
-    resetFilters()
-  }
-  function toggleReverse() {
-    setReverse((r) => !r)
-    resetFilters()
-  }
-  function resetFilters() {
-    setPage(1)
-    setSelected(0)
-  }
-  // Navegar de página también suelta la selección: la fila i de la página nueva es otra.
-  function goToPage(p: number) {
-    setPage(p)
-    setSelected(0)
   }
 
   return {
     q,
-    setQ,
+    setQ: (v: string) => dispatch({ type: "q", q: v }),
     onSearchKey,
-    status,
-    changeStatus,
-    sort,
-    changeSort,
-    reverse,
-    toggleReverse,
-    page,
-    goToPage,
-    selected,
-    setSelected,
+    status: s.status,
+    changeStatus: (status: State["status"]) => dispatch({ type: "status", status }),
+    sort: s.sort,
+    changeSort: (sort: Sort) => dispatch({ type: "sort", sort }),
+    reverse: s.reverse,
+    toggleReverse: () => dispatch({ type: "reverse" }),
+    page: s.page,
+    goToPage: (page: number) => dispatch({ type: "page", page }),
+    selected: s.selected,
+    setSelected: (update: (i: number) => number) => dispatch({ type: "select", update }),
     debouncedQ,
   }
 }
