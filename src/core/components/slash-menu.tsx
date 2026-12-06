@@ -193,9 +193,11 @@ function SlashPopup({ items, command, keyRef }: PopupProps) {
   const rootRef = useRef<HTMLDivElement>(null)
 
   // Items cambiaron (nuevo query) → selección vuelve al primero.
-  useEffect(() => {
+  const [prevItems, setPrevItems] = useState(items)
+  if (items !== prevItems) {
+    setPrevItems(items)
     setIndex(0)
-  }, [items])
+  }
 
   // Scroll del ítem seleccionado: cmdk solo scrollea al mover la selección con SU keymap
   // interno, que nunca corre (el foco vive en el editor). Sin esto, con más de ~9 ítems la

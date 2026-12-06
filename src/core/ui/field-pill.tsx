@@ -73,7 +73,12 @@ export function FieldPill({
   const q = (editing ? search : "").trim().toLowerCase()
   const matches = q ? options.filter((o) => o.toLowerCase().includes(q)) : options
 
-  useEffect(() => setHighlight(0), [q, open])
+  // Reset durante el render: al cambiar q u open el resaltado vuelve al primer ítem.
+  const [prevReset, setPrevReset] = useState({ q, open })
+  if (prevReset.q !== q || prevReset.open !== open) {
+    setPrevReset({ q, open })
+    setHighlight(0)
+  }
 
   // Confirmar la búsqueda pendiente como valor (crear) vive inline en el effect de abajo:
   // ahí es el único uso, leyendo `search` directo (deps completos, sin ref).

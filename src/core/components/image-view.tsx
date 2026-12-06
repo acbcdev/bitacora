@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import { NodeViewWrapper } from "@tiptap/react"
 import type { NodeViewProps } from "@tiptap/react"
 import { ImageOff } from "lucide-react"
@@ -24,10 +24,13 @@ export function ImageView({ node, selected, updateAttributes }: NodeViewProps) {
   // los handles se desvanecen a mitad del resize.
   const showHandles = selected || dragWidth != null
 
-  useEffect(() => {
+  // Reset durante el render (no en effect): evita un frame con loaded/error de la imagen anterior.
+  const [prevSrc, setPrevSrc] = useState(src)
+  if (src !== prevSrc) {
+    setPrevSrc(src)
     setLoaded(false)
     setError(false)
-  }, [src])
+  }
 
   const hasStoredDimensions = width != null && height != null
   const showLoader = !loaded && !error

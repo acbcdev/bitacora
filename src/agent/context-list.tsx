@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react"
+import { useMemo, useState } from "react"
 import { FileText, Target } from "lucide-react"
 import { NotebookIcon } from "@/notebooks/notebook-icon"
 import { useSnapshot } from "@/core/lib/snapshot"
@@ -37,7 +37,12 @@ export function useContextList(open: OpenContext, query: string, taken: string[]
     [snap, openId, open?.kind, query, tab, key],
   )
   const cur = Math.min(active, Math.max(options.length - 1, 0))
-  useEffect(() => setActive(0), [query, openId])
+  // Reset durante el render: query u openId nuevos → selección al primero.
+  const [prevReset, setPrevReset] = useState({ query, openId })
+  if (prevReset.query !== query || prevReset.openId !== openId) {
+    setPrevReset({ query, openId })
+    setActive(0)
+  }
 
   // true = la tecla era del menú.
   function onKeyDown(
