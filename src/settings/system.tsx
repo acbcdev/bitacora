@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useQuery } from "@tanstack/react-query"
 import { Kbd } from "@/core/ui/kbd"
 import { GROUPS } from "@/core/components/cheatsheet"
 import { Group, Page, Row } from "@/settings/ui"
@@ -30,10 +30,10 @@ export function ShortcutsPage() {
 
 // ───────── Acerca ─────────
 export function AboutPage() {
-  const [persisted, setPersisted] = useState<boolean | null>(null)
-  useEffect(() => {
-    void navigator.storage?.persisted?.().then(setPersisted)
-  }, [])
+  const { data: persisted } = useQuery({
+    queryKey: ["storage-persisted"],
+    queryFn: async () => (await navigator.storage?.persisted?.()) ?? null,
+  })
   const standalone = matchMedia("(display-mode: standalone)").matches
   return (
     <Page title="Acerca de" desc="Estado de la app y qué sale de tu navegador.">
@@ -45,7 +45,7 @@ export function AboutPage() {
           label="Almacenamiento persistente"
           desc="Si el navegador lo concede, no borra tus datos locales por falta de espacio."
         >
-          <span className="mono-dim">{persisted === null ? "—" : persisted ? "sí" : "no"}</span>
+          <span className="mono-dim">{persisted == null ? "—" : persisted ? "sí" : "no"}</span>
         </Row>
         <Row label="Entorno">
           <span className="mono-dim">{import.meta.env.MODE}</span>

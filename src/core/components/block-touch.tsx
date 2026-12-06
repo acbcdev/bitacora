@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react"
 import { GripVerticalIcon } from "lucide-react"
 import { Plugin, PluginKey } from "@tiptap/pm/state"
 import { Decoration, DecorationSet } from "@tiptap/pm/view"
-import type { Editor } from "@tiptap/react"
+import { useEditorState, type Editor } from "@tiptap/react"
 import type { BlockTarget } from "@/core/components/block-controls"
 import {
   currentBlock,
@@ -238,21 +238,10 @@ export function BlockHoldDrag({ editor }: { editor: Editor }) {
 //  - asa ⋮⋮ en el bloque del cursor: tap = sheet con todas las acciones, arrastrar = reordenar.
 //  - mantener apretado un bloque: lo levanta para arrastrarlo; soltar sin mover abre el sheet.
 export function BlockTouch({ editor }: { editor: Editor }) {
-  const [focused, setFocused] = useState(editor.isFocused)
+  const focused = useEditorState({ editor, selector: ({ editor: ed }) => ed.isFocused })
   const [open, setOpen] = useState(false)
   const { beginDrag, dragging, line } = useHoldDrag(editor, true, () => setOpen(true))
   const [handleY, setHandleY] = useState<number | null>(null)
-
-  useEffect(() => {
-    const f = () => setFocused(true)
-    const b = () => setFocused(false)
-    editor.on("focus", f)
-    editor.on("blur", b)
-    return () => {
-      editor.off("focus", f)
-      editor.off("blur", b)
-    }
-  }, [editor])
 
   // Con el teclado arriba el dock (fixed bottom) estorba: mobile-chrome lo esconde con este atributo.
   useEffect(() => {
