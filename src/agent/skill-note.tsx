@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react"
+import { useState } from "react"
 import { Ellipsis, RotateCcw, Trash2 } from "lucide-react"
 import { Button } from "@/core/ui/button"
 import {
@@ -12,6 +12,7 @@ import { docToMarkdown, markdownToDoc } from "@/core/lib/tiptap-markdown"
 import { skillNameError, type EffectiveSkill } from "@/core/agent/skills"
 import { isEdited } from "@/agent/skill-index"
 import { useLatest } from "@/core/lib/hooks/use-latest"
+import { useDebouncedCallback } from "@/core/lib/hooks/use-debounced-callback"
 
 export type SkillDraft = Pick<EffectiveSkill, "name" | "description" | "prompt">
 
@@ -50,6 +51,18 @@ function SkillMenu({ skill, onRemove }: { skill: EffectiveSkill; onRemove: () =>
   )
 }
 
+// El Store guarda description y prompt recortados: se compara contra eso, si no un espacio al
+// final dejaría la nota "sucia" para siempre. Solo se guarda un estado válido y sucio.
+function check(d: SkillDraft, saved: SkillDraft, taken: string[]) {
+  const error = skillNameError(d.name, taken)
+  const noPrompt = d.prompt.trim() === ""
+  const dirty =
+    d.name !== saved.name ||
+    d.description.trim() !== saved.description ||
+    d.prompt.trim() !== saved.prompt
+  return { error, noPrompt, dirty, savable: !error && !noPrompt && dirty }
+}
+
 const kind = (s: EffectiveSkill) => (!s.builtin ? "Propio" : isEdited(s) ? "Editado" : "De fábrica")
 
 // Cuerpo de nota para un Skill (estructura del notebook): eyebrow → título grande (el nombre) →
@@ -79,37 +92,20 @@ export function SkillNote({
   // El Editor es no controlado (`content` solo se lee al montar): el padre remonta esta nota
   // (key) cuando el prompt cambia por fuera, p. ej. al restaurar.
   const [doc] = useState(() => markdownToDoc(skill.prompt))
-  const error = skillNameError(d.name, taken)
-  const noPrompt = d.prompt.trim() === ""
-  const valid = !error && !noPrompt
-  // El Store guarda description y prompt recortados: se compara contra eso, si no un espacio al
-  // final dejaría la nota "sucia" para siempre.
-  const dirty =
-    d.name !== saved.name ||
-    d.description.trim() !== saved.description ||
-    d.prompt.trim() !== saved.prompt
+  const { error, noPrompt, dirty } = check(d, saved, taken)
 
-  const latest = useLatest({ d, valid, dirty })
-  // Tras Restaurar/Borrar el borrador local ya no vale: ni el debounce ni el flush lo reescriben.
-  const discarded = useRef(false)
-
-  useEffect(() => {
-    if (!dirty || !valid) return
-    const t = setTimeout(() => {
-      if (!discarded.current) onSave(latest.current.d)
-    }, 800)
-    return () => clearTimeout(t)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [d])
-  // Salir de la nota (otro skill, minimizar, cerrar Ajustes) no pierde lo tipeado.
-  useEffect(
-    () => () => {
-      const l = latest.current
-      if (!discarded.current && l.dirty && l.valid) onSave(l.d)
-    },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [],
-  )
+  // Salir de la nota (otro skill, minimizar, cerrar Ajustes) flushea: no pierde lo tipeado.
+  const save = useDebouncedCallback(onSave, 800, { flushOnUnmount: true })
+  // El Editor puede traer un onChange viejo: se lee todo por ref. Solo se agenda un estado
+  // guardable; si el cambio lo deja inválido o igual a lo guardado, se descarta el pendiente.
+  const latest = useLatest({ d, saved, taken })
+  function edit(patch: Partial<SkillDraft>) {
+    const cur = latest.current
+    const next = { ...cur.d, ...patch }
+    setD(next)
+    if (check(next, cur.saved, cur.taken).savable) save(next)
+    else save.cancel()
+  }
 
   const status = !dirty
     ? skill.builtin && !isEdited(skill)
@@ -129,7 +125,7 @@ export function SkillNote({
           <SkillMenu
             skill={skill}
             onRemove={() => {
-              discarded.current = true
+              save.cancel()
               onRemove()
             }}
           />
@@ -146,7 +142,7 @@ export function SkillNote({
             disabled={skill.builtin}
             placeholder="nombre-del-skill"
             value={d.name}
-            onChange={(e) => setD({ ...d, name: e.target.value })}
+            onChange={(e) => edit({ name: e.target.value })}
             className="min-w-0 flex-1 bg-transparent leading-tight outline-none placeholder:text-muted-foreground/60 disabled:cursor-default"
           />
         </div>
@@ -155,7 +151,7 @@ export function SkillNote({
           autoComplete="off"
           placeholder="Descripción corta"
           value={d.description}
-          onChange={(e) => setD({ ...d, description: e.target.value })}
+          onChange={(e) => edit({ description: e.target.value })}
           className="mt-2 w-full bg-transparent font-mono text-xs max-md:text-md text-muted-foreground outline-none placeholder:text-muted-foreground/60"
         />
         <div className="relative mt-8 min-h-48 flex-1">
@@ -164,10 +160,7 @@ export function SkillNote({
               Qué tiene que hacer el Agente
             </p>
           )}
-          <Editor
-            content={doc}
-            onChange={(next) => setD((prev) => ({ ...prev, prompt: docToMarkdown(next) }))}
-          />
+          <Editor content={doc} onChange={(next) => edit({ prompt: docToMarkdown(next) })} />
         </div>
       </div>
       <div className="flex shrink-0 items-center justify-center pt-3 font-mono text-xs text-muted-foreground">
