@@ -82,6 +82,19 @@ test("un skill nuevo no toca el Store mientras no tenga prompt", async () => {
   expect(screen.getByText(/falta el prompt/)).toBeTruthy()
 })
 
+test("Restaurar de fábrica descarta el autosave pendiente: no reescribe el override", async () => {
+  setup()
+  open("explicar")
+  setDescription("primera")
+  await waitFor(() => expect(save).toHaveBeenCalledTimes(1), { timeout: 3000 })
+  setDescription("segunda")
+  fireEvent.pointerDown(screen.getByLabelText("Acciones del skill"), { button: 0, ctrlKey: false })
+  fireEvent.click(await screen.findByText("Restaurar de fábrica"))
+  await new Promise((r) => setTimeout(r, 1100))
+  expect(save).toHaveBeenCalledTimes(1)
+  expect(rows).toHaveLength(0)
+})
+
 test("Esc en el modo grande lo cierra sin dejar pasar el evento a Ajustes", () => {
   setup()
   // Stand-in del listener de Radix: `document` en fase de captura.

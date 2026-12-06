@@ -1,5 +1,6 @@
-import { useEffect, useReducer, type RefObject } from "react"
+import { useReducer, type RefObject } from "react"
 import type { NotebookStatus } from "@/core/types/database"
+import { useDebouncedCallback } from "@/core/lib/hooks/use-debounced-callback"
 
 type Sort = "recientes" | "nombre" | "rondas"
 export type { Sort }
@@ -65,25 +66,24 @@ export function useNotebookFilters(searchRef: RefObject<HTMLInputElement | null>
   const [s, dispatch] = useReducer(reducer, INITIAL)
   const { q, debouncedQ } = s
 
-  // Búsqueda por debounce (tipeo sin Enter): único efecto legítimo, hay un timer externo.
-  // Tras disparar queda en no-op (q === debouncedQ).
-  useEffect(() => {
-    if (q === debouncedQ) return
-    const t = setTimeout(() => dispatch({ type: "search" }), SEARCH_DEBOUNCE)
-    return () => clearTimeout(t)
-  }, [q, debouncedQ])
+  // Tipear agenda la búsqueda; Enter la dispara sin esperar (flush).
+  const search = useDebouncedCallback(() => dispatch({ type: "search" }), SEARCH_DEBOUNCE)
+  function setQ(v: string) {
+    dispatch({ type: "q", q: v })
+    search()
+  }
 
-  // Enter dispara la búsqueda sin esperar el debounce. Escape limpia y desenfoca.
+  // Escape limpia (y busca por debounce) y desenfoca.
   function onSearchKey(e: React.KeyboardEvent<HTMLInputElement>) {
-    if (e.key === "Enter") return dispatch({ type: "search" })
+    if (e.key === "Enter") return search.flush()
     if (e.key !== "Escape") return
-    if (q) dispatch({ type: "q", q: "" })
+    if (q) setQ("")
     searchRef.current?.blur()
   }
 
   return {
     q,
-    setQ: (v: string) => dispatch({ type: "q", q: v }),
+    setQ,
     onSearchKey,
     status: s.status,
     changeStatus: (status: State["status"]) => dispatch({ type: "status", status }),
