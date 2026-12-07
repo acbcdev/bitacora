@@ -43,8 +43,13 @@ y el concepto de hábitos), el modo light "dark invertido" (ilegible).
 notebooks), no señal. Solo en dot y texto, nunca relleno. Sin `drop` (no existe en el schema).
 
 - **Forma:** botones/chips/ítems sidebar pill (`rounded-full`) · tiles, cards y dialogs 24px (`xl`) · card de repaso 32px (`2xl`) ·
-  inputs/popovers 16px (`lg`, pill a h-8) · ítems de menú 12px (`md`) · kbd 6px (`sm`) · barras 2px (`xs`). Escala en
-  `@theme` de `index.css`; sin `rounded-[Npx]` sueltos.
+  inputs 16px (`lg`, pill a h-8) · dropdowns/popovers/selects 8px (`menu`) y sus ítems (`menu-item` = menu − 2px) ·
+  kbd 6px (`sm`) · barras 2px (`xs`). Escala en `@theme` de `index.css`; sin `rounded-[Npx]` sueltos.
+- **Presets de radio (Ajustes):** cada token escala con su curva, no lineal — `base × scale^k`, k chico en los
+  radios chicos (casi no se mueven) y k = 1 en cards/tiles. Así ningún preset deforma un ítem de 2px. Dots
+  redondos en todo preset salvo Sharp.
+- **Fuente/Área (`FieldPill`):** piel fantasma — sin fondo ni borde, del ancho del texto, el ícono también abre.
+  Notebooks se crean/editan inline (card en la grilla); adentro de un notebook, el header es editable.
 - **Tipo:** UI en Inter Tight · números en JetBrains Mono · título de repaso 44px y número de hábito 40px
   en **300 dark / 400 light** (irradiación: claro sobre oscuro engorda, oscuro sobre claro adelgaza).
 
