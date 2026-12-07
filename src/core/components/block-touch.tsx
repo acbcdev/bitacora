@@ -167,7 +167,10 @@ function useHoldDrag(editor: Editor, touch: boolean, onHold?: () => void) {
 
   // Mantener apretado un bloque → levantarlo. beginDrag cierra sobre el render actual; el editor
   // es estable, así que el listener se registra una sola vez por editor.
+  // isDestroyed: al re-revelarse un Suspense, este effect reconecta ANTES que el useEditor del
+  // padre, con el editor viejo ya destruido (sin view). El padre crea otro y esto re-corre.
   useEffect(() => {
+    if (editor.isDestroyed) return
     const dom = editor.view.dom
     let timer: ReturnType<typeof setTimeout> | undefined
     let x0 = 0
@@ -249,6 +252,7 @@ export function BlockTouch({ editor }: { editor: Editor }) {
   // El scroller (<main>) se resuelve acá y no con useEventListener: el editor puede no estar
   // montado todavía en el render, y no hay un elemento propio donde colgar un callback ref.
   useEffect(() => {
+    if (editor.isDestroyed) return // ver useHoldDrag
     const place = () => {
       const c = currentBlock(editor)
       if (!c) return setHandleY(null)
