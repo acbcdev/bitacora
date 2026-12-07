@@ -4,8 +4,9 @@ import { MemoryRouter, Route, Routes } from "react-router-dom"
 import { TooltipProvider } from "@/core/ui/tooltip"
 import { Notebook } from "@/notebooks/notebook"
 
-const { softDelete, state } = vi.hoisted(() => ({
+const { softDelete, save, state } = vi.hoisted(() => ({
   softDelete: vi.fn(() => Promise.resolve()),
+  save: vi.fn((_entity: string, _input: unknown) => Promise.resolve()),
   state: {
     notes: [
       {
@@ -34,7 +35,7 @@ vi.mock("@/core/store", () => ({
       habitLog: [],
     }),
     note: async (id: string) => state.notes.find((n) => n.id === id),
-    save: async () => {},
+    save,
     softDelete,
   },
 }))
@@ -102,15 +103,31 @@ test("Borrar notebook pide confirmación antes de tocar la DB", async () => {
   await waitFor(() => expect(softDelete).toHaveBeenCalledWith("notebooks", "c1"))
 })
 
-test("Editar notebook abre el form con los datos del notebook", async () => {
+// Editar es el header inline (sin dialog): el nombre se guarda al salir, no por tecla; vacío vuelve.
+test("el nombre del header se edita inline y se guarda al confirmar", async () => {
   renderNotebook()
-  await screen.findByText("Notebook")
+  const name = await screen.findByLabelText("Nombre del notebook")
+  expect(name).toHaveValue("Notebook")
+  save.mockClear()
 
-  openNotebookMenu()
-  fireEvent.click(await screen.findByRole("menuitem", { name: /Editar notebook/ }))
+  fireEvent.change(name, { target: { value: "Notebook renombrado" } })
+  expect(save).not.toHaveBeenCalled()
+  fireEvent.keyDown(name, { key: "Enter" })
+  fireEvent.blur(name)
+  await waitFor(() =>
+    expect(save).toHaveBeenCalledWith("notebooks", { id: "c1", name: "Notebook renombrado" }),
+  )
+})
 
-  await screen.findByRole("dialog")
-  expect(screen.getByLabelText("Nombre")).toHaveValue("Notebook")
+test("vaciar el nombre del header no guarda y vuelve al anterior", async () => {
+  renderNotebook()
+  const name = await screen.findByLabelText("Nombre del notebook")
+  save.mockClear()
+
+  fireEvent.change(name, { target: { value: "   " } })
+  fireEvent.blur(name)
+  expect(save).not.toHaveBeenCalled()
+  expect(name).toHaveValue("Notebook")
 })
 
 // En mobile la nota ocupa la pantalla y el índice es un bottom sheet (prototype notebook-mobile,

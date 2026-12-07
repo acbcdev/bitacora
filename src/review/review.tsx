@@ -127,7 +127,7 @@ export function Review() {
   // enabled: dos hotkeys "enter" prendidos a la vez disparan los dos. Con el dialog abierto Enter
   // es suyo (gateado a haber scrolleado hasta el final).
   // useSafeHotkeys ya bloquea si el foco está en un overlay de otro contexto (Hábitos,
-  // NotebookForm, IconPicker) o si hay un dialog porteado abierto.
+  // IconPicker), con foco en un editor inline (data-hotkeys-block) o si hay un dialog porteado abierto.
   useSafeHotkeys("enter", onEnter, { preventDefault: true, enabled: keysEnabled }, [
     onEnter,
     keysEnabled,

@@ -3,7 +3,6 @@ import { createPortal } from "react-dom"
 import { Link, useNavigate, useParams } from "react-router-dom"
 import { ChevronDown, ListTree, Bot, Plus } from "lucide-react"
 import { ConfirmDelete } from "@/core/components/confirm-delete"
-import { NotebookForm } from "@/notebooks/notebook-form"
 import { NoteIndex } from "@/notebooks/note-index"
 import { NotebookHeader } from "@/notebooks/notebook-header"
 import { PanelControls } from "@/notebooks/panel-controls"
@@ -60,7 +59,7 @@ export function Notebook({ focus, onToggleFocus }: { focus: boolean; onToggleFoc
     setBarSlot(isMobile ? document.getElementById("mobile-bar-slot") : null)
   }, [isMobile])
   // Modales del notebook (editar / borrar): exclusivos.
-  const [dialog, setDialog] = useState<"edit" | "delete" | null>(null)
+  const [dialog, setDialog] = useState<"delete" | null>(null)
   const visibleIds = useRef<string[] | null>(null)
   // ponytail: remonta el editor al renombrar la nota abierta (su draft local pisaría el título
   // nuevo en el próximo autosave). Si hay tipeo sin guardar, el flush del unmount va primero.
@@ -199,7 +198,6 @@ export function Notebook({ focus, onToggleFocus }: { focus: boolean; onToggleFoc
         read={read}
         total={notes.length}
         pct={pct}
-        onEdit={() => setDialog("edit")}
         onDelete={() => setDialog("delete")}
       />
 
@@ -339,10 +337,6 @@ export function Notebook({ focus, onToggleFocus }: { focus: boolean; onToggleFoc
           </>,
           barSlot,
         )}
-
-      {/* Mismo dialog que la lista de notebooks: `NotebookForm` se monta abierto y se desmonta al
-              cerrar, así el form arranca siempre con los valores frescos del notebook. */}
-      {dialog === "edit" && <NotebookForm notebook={notebook} onClose={() => setDialog(null)} />}
 
       {/* Borrar deja la pantalla sin notebook que mostrar, así que vuelve a la lista. */}
       <ConfirmDelete

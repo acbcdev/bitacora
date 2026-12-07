@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { NotebookForm } from "@/notebooks/notebook-form"
+import { NotebookEditCard } from "@/notebooks/notebook-edit-card"
 import type { Notebook } from "@/core/types/database"
 
 const { insert, update } = vi.hoisted(() => ({
@@ -66,7 +66,7 @@ function renderForm(notebook: Notebook | null, onClose = vi.fn()) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
     <QueryClientProvider client={qc}>
-      <NotebookForm notebook={notebook} onClose={onClose} />
+      <NotebookEditCard notebook={notebook} onClose={onClose} />
     </QueryClientProvider>,
   )
   return { onClose }
@@ -130,7 +130,7 @@ test("crear un notebook manda source/area tipeados en el payload", async () => {
   const area = screen.getByLabelText("Área")
   openCombobox(area)
   fireEvent.change(area, { target: { value: "Inglés" } })
-  confirmPillSearch(screen.getByRole("button", { name: "Crear notebook" }))
+  confirmPillSearch(screen.getByRole("button", { name: "Crear" }))
 
   await waitFor(() =>
     expect(insert).toHaveBeenCalledWith(
@@ -161,9 +161,46 @@ test("source/area vacíos no rompen el submit y mandan null", async () => {
   renderForm(null)
 
   fireEvent.change(screen.getByLabelText("Nombre"), { target: { value: "Notebook sin fuente" } })
-  fireEvent.click(screen.getByRole("button", { name: "Crear notebook" }))
+  fireEvent.click(screen.getByRole("button", { name: "Crear" }))
 
   await waitFor(() =>
     expect(insert).toHaveBeenCalledWith(expect.objectContaining({ source: null, area: null })),
   )
+})
+
+// El payload de alta arranca hoy y activo (si no, va al final de 'Recientes'); editar es parcial y
+// no pisa estado ni fechas.
+test("crear manda started_at de hoy y status active", async () => {
+  renderForm(null)
+
+  fireEvent.change(screen.getByLabelText("Nombre"), { target: { value: "Nuevo" } })
+  fireEvent.click(screen.getByRole("button", { name: "Crear" }))
+
+  await waitFor(() =>
+    expect(insert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        status: "active",
+        started_at: new Date().toLocaleDateString("sv"),
+      }),
+    ),
+  )
+})
+
+test("editar no manda estado ni fechas", async () => {
+  renderForm(notebook2)
+
+  fireEvent.click(screen.getByRole("button", { name: "Guardar" }))
+
+  await waitFor(() => expect(update).toHaveBeenCalled())
+  expect(update.mock.calls[0][0]).not.toHaveProperty("status")
+  expect(update.mock.calls[0][0]).not.toHaveProperty("started_at")
+})
+
+test("Esc cancela sin guardar", () => {
+  const { onClose } = renderForm(notebook2)
+
+  fireEvent.keyDown(screen.getByLabelText("Nombre"), { key: "Escape" })
+
+  expect(onClose).toHaveBeenCalled()
+  expect(update).not.toHaveBeenCalled()
 })

@@ -1,5 +1,8 @@
-import { Check, MoreHorizontal, Pencil, Pin, RotateCcw, Trash2 } from "lucide-react"
-import { NotebookIcon } from "@/notebooks/notebook-icon"
+import { useState } from "react"
+import { Check, Globe, Layers, MoreHorizontal, Pin, RotateCcw, Trash2 } from "lucide-react"
+import { IconPicker } from "@/notebooks/icon-picker"
+import { useNotebookFieldSuggestions } from "@/notebooks/notebook-edit-card"
+import { FieldPill } from "@/core/ui/field-pill"
 import { STATUS, STATUS_DOT } from "@/notebooks/notebook-status"
 import { Badge } from "@/core/ui/badge"
 import { Button } from "@/core/ui/button"
@@ -23,7 +26,6 @@ export function NotebookHeader({
   read,
   total,
   pct,
-  onEdit,
   onDelete,
 }: {
   notebook: Notebook
@@ -31,26 +33,75 @@ export function NotebookHeader({
   read: number
   total: number
   pct: number
-  onEdit: () => void
   onDelete: () => void
 }) {
   const updateNotebook = useUpdateNotebook()
+  const { sourceOptions, areaOptions } = useNotebookFieldSuggestions()
+  const save = (fields: Partial<Notebook>) => updateNotebook.mutate({ id: notebook.id, ...fields })
+  // Borrador del nombre: se guarda al salir (blur/Enter), no por tecla. Vacío vuelve al anterior.
+  // El `key` del textarea lo resetea si el nombre cambia desde afuera (otro dispositivo, agente).
+  const [name, setName] = useState(notebook.name)
+  const [syncedName, setSyncedName] = useState(notebook.name)
+  if (syncedName !== notebook.name) {
+    setSyncedName(notebook.name)
+    setName(notebook.name)
+  }
+  function commitName() {
+    const next = name.trim()
+    if (!next) return setName(notebook.name)
+    if (next !== notebook.name) save({ name: next })
+  }
   return (
     <>
       {/* Header "Glifo" (prototype notebook-header): ícono pelado alineado a la 1ra línea del
-              nombre — sin caja, el nombre gana ancho y no se trunca. Source/area como subtítulo. */}
+              nombre — sin caja, el nombre gana ancho y no se trunca. Editable inline (prototipo
+              notebook-form, opción B): nombre, ícono, fuente y área se editan acá, sin dialog. */}
       <div className="shrink-0 px-4 pt-4 pb-2">
         <div className="flex items-start gap-2">
-          <NotebookIcon icon={notebook.icon} className="mt-1 size-4.5 shrink-0" />
+          <IconPicker
+            icon={notebook.icon}
+            onChange={(icon) => save({ icon })}
+            className="-mt-0.5 size-7 shrink-0 rounded-md bg-transparent [&_span]:text-lg! [&_svg]:size-4.5!"
+          />
           <div className="min-w-0 flex-1">
-            <h1 className="text-base leading-snug font-semibold tracking-tight text-balance">
-              {notebook.name}
+            <h1>
+              <textarea
+                aria-label="Nombre del notebook"
+                rows={1}
+                required
+                value={name}
+                onChange={(e) => setName(e.target.value.replace(/\n/g, ""))}
+                onBlur={commitName}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault()
+                    e.currentTarget.blur()
+                  } else if (e.key === "Escape") {
+                    setName(notebook.name)
+                    e.currentTarget.blur()
+                  }
+                }}
+                className="field-sizing-content -mx-1 w-full resize-none rounded-sm bg-transparent px-1 text-base leading-snug font-semibold tracking-tight text-balance outline-none hover:bg-foreground/5 focus:bg-foreground/5"
+              />
             </h1>
-            {(notebook.source || notebook.area) && (
-              <p className="mt-0.5 truncate text-xs text-muted-foreground">
-                {[notebook.source, notebook.area].filter(Boolean).join(" · ")}
-              </p>
-            )}
+            <div className="-ml-3 flex flex-wrap items-center">
+              <FieldPill
+                id={`${notebook.id}-source`}
+                value={notebook.source ?? ""}
+                onChange={(v) => save({ source: v || null })}
+                options={sourceOptions}
+                placeholder="Fuente"
+                icon={<Globe />}
+              />
+              <FieldPill
+                id={`${notebook.id}-area`}
+                value={notebook.area ?? ""}
+                onChange={(v) => save({ area: v || null })}
+                options={areaOptions}
+                placeholder="Área"
+                icon={<Layers />}
+              />
+            </div>
           </div>
           <DropdownMenu>
             <Tooltip>
@@ -72,10 +123,6 @@ export function NotebookHeader({
               <DropdownMenuItem onSelect={() => togglePinnedNotebook(notebook.id)}>
                 <Pin className={cn(pinned && "fill-current")} />
                 {pinned ? "Desfijar del sidebar" : "Fijar en el sidebar"}
-              </DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => onEdit()}>
-                <Pencil />
-                Editar notebook
               </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuItem variant="destructive" onSelect={() => onDelete()}>

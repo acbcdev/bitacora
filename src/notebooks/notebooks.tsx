@@ -3,7 +3,7 @@ import { useNavigate, useSearchParams } from "react-router-dom"
 import { NotebookCard } from "@/notebooks/notebook-card"
 import { NotebookDeleteConfirm } from "@/notebooks/notebook-delete-confirm"
 import { NotebookEmpty } from "@/notebooks/notebook-empty"
-import { NotebookForm } from "@/notebooks/notebook-form"
+import { NotebookEditCard } from "@/notebooks/notebook-edit-card"
 import { useNotebookFilters } from "@/notebooks/notebook-filters"
 import { useNotebookHotkeys } from "@/notebooks/notebook-hotkeys"
 import { NotebookPagination } from "@/notebooks/notebook-pagination"
@@ -74,7 +74,8 @@ export function Notebooks({ embed, hotkeys = !embed }: { embed?: boolean; hotkey
   })
 
   const cursor = useNotebookHotkeys({
-    enabled: hotkeys,
+    // Con el editor inline abierto las teclas son suyas (E/Delete sobre otra fila, no).
+    enabled: hotkeys && !form,
     rows,
     selected: filters.selected,
     page: filters.page,
@@ -135,33 +136,45 @@ export function Notebooks({ embed, hotkeys = !embed }: { embed?: boolean; hotkey
       {isLoading || forceLoading() ? (
         <NotebookCardsSkeleton />
       ) : view === "tabla" && !isMobile ? (
-        <NotebookTable
-          rows={rows}
-          selected={hotkeys && cursor ? filters.selected : -1}
-          filtering={filtering}
-          onOpen={(nb) => navigate(`/notebook/${nb.id}`)}
-          onEdit={setEditing}
-          onDelete={(id) => del.mutate(id)}
-        />
+        <>
+          {form === "new" && (
+            <div className="mb-3 max-w-md">
+              <NotebookEditCard notebook={null} onClose={close} />
+            </div>
+          )}
+          <NotebookTable
+            rows={rows}
+            selected={hotkeys && cursor ? filters.selected : -1}
+            filtering={filtering}
+            onOpen={(nb) => navigate(`/notebook/${nb.id}`)}
+            onEdit={setEditing}
+            onDelete={(id) => del.mutate(id)}
+            editing={form && form !== "new" ? form.id : null}
+            editor={form && form !== "new" && <NotebookEditCard notebook={form} onClose={close} />}
+          />
+        </>
       ) : (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {rows.map((c, i) => (
-            <NotebookCard
-              key={c.id}
-              notebook={c}
-              active={hotkeys && cursor && i === filters.selected}
-              onOpen={(nb) => navigate(`/notebook/${nb.id}`)}
-              onEdit={setEditing}
-              onDelete={(id) => del.mutate(id)}
-            />
-          ))}
-          {rows.length === 0 && <NotebookEmpty filtering={filtering} />}
+          {form === "new" && <NotebookEditCard notebook={null} onClose={close} />}
+          {rows.map((c, i) =>
+            form && form !== "new" && form.id === c.id ? (
+              <NotebookEditCard key={c.id} notebook={form} onClose={close} />
+            ) : (
+              <NotebookCard
+                key={c.id}
+                notebook={c}
+                active={hotkeys && cursor && i === filters.selected}
+                onOpen={(nb) => navigate(`/notebook/${nb.id}`)}
+                onEdit={setEditing}
+                onDelete={(id) => del.mutate(id)}
+              />
+            ),
+          )}
+          {rows.length === 0 && form !== "new" && <NotebookEmpty filtering={filtering} />}
         </div>
       )}
 
       {pages > 1 && <NotebookPagination page={filters.page} pages={pages} goToPage={goToPage} />}
-
-      {form && <NotebookForm notebook={form === "new" ? null : form} onClose={close} />}
 
       {/* Borrar por teclado (Delete/Backspace sobre la fila seleccionada) — separado del
           ConfirmDelete de RowActions, que ya cubre el flujo de mouse. */}

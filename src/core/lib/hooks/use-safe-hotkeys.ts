@@ -4,7 +4,8 @@ import { useHotkeys, type Options } from "react-hotkeys-hook"
 // Wrapper sobre react-hotkeys-hook que bloquea el atajo cuando el foco está
 // dentro de un overlay modal (Dialog/AlertDialog/Drawer) o cuando cualquier
 // dialog está abierto (Radix porteado). Es el fix al leak de Enter de Repaso
-// dentro de HabitsDialog/NotebookForm sin MutationObserver pesado.
+// dentro de HabitsDialog sin MutationObserver pesado. `data-hotkeys-block` = editor inline sin
+// overlay (NotebookEditCard) que igual tiene que callar los atajos mientras tiene el foco.
 // ponytail: un observer + 2 listeners por instancia del hook. Si pesa, un store compartido
 // (un solo observer) leído con useSyncExternalStore. NO pasar `enabled` como función que lea el
 // DOM en el keydown: en react-hotkeys-hook v5 `preventDefault` corre antes de ese chequeo y las
@@ -15,7 +16,7 @@ function useIsBlocked(): boolean {
     const check = () => {
       const el = document.activeElement as HTMLElement | null
       const inOverlay = !!el?.closest(
-        '[role="dialog"], [role="alertdialog"], [data-slot="drawer-content"], [data-slot="dialog-content"]',
+        '[role="dialog"], [role="alertdialog"], [data-slot="drawer-content"], [data-slot="dialog-content"], [data-hotkeys-block]',
       )
       // Fallback por si el foco aún está en el trigger (1 frame después de abrir)
       const anyOpen = !!document.querySelector(

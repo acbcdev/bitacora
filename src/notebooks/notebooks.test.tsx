@@ -117,15 +117,15 @@ test("J/K mueven la selección y Enter navega al notebook seleccionado", async (
   await screen.findByText("Detalle de notebook")
 })
 
-test("E abre el form de editar el notebook seleccionado", async () => {
+test("E abre el editor inline del notebook seleccionado", async () => {
   renderNotebooks()
   await screen.findByText("Notebook móvil")
 
   fireEvent.keyDown(document, { code: "KeyE" })
-  expect(screen.queryByText("Editar notebook")).toBeNull() // sin cursor visible no actúa
+  expect(screen.queryByLabelText("Nombre")).toBeNull() // sin cursor visible no actúa
   fireEvent.keyDown(document, { code: "KeyJ" })
   fireEvent.keyDown(document, { code: "KeyE" })
-  await screen.findByText("Editar notebook")
+  expect(await screen.findByLabelText("Nombre")).toHaveValue("Notebook móvil")
 })
 
 test("Delete abre la confirmación de borrado del notebook seleccionado", async () => {

@@ -1,9 +1,11 @@
 import { useRef, useState } from "react"
-import { ChevronDown } from "lucide-react"
 import { cn } from "@/core/lib/utils"
 import { useEventListener } from "@/core/lib/hooks/use-event-listener"
 import { useKey } from "@/core/lib/hooks/use-key"
 
+// Piel "fantasma" (ADR 0023 + prototipo notebook-form): sin fondo ni borde, del ancho del texto;
+// todo el pill —ícono incluido— abre. Dropdown con `rounded-menu`.
+//
 // Reemplaza al PillCombobox de Base UI: sin portal ni vars runtime (--available-height /
 // --anchor-width no se seteaban en el popup dentro del dialog → sin scroll y sin ancho).
 // Dropdown `absolute` en el mismo árbol del modal: scroll con max-h estático, clicable sin
@@ -31,7 +33,7 @@ export function dotColor(value: string) {
 }
 
 const PILL =
-  "flex h-10 w-full min-w-0 items-center gap-2 rounded-pill border bg-transparent pl-3 pr-1.5 transition-colors hover:border-border-strong hover:bg-accent focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/10"
+  "flex h-7 min-w-0 cursor-text items-center gap-1.5 rounded-pill pr-3.5 pl-3 transition-colors duration-150 ease-out hover:bg-foreground/5 focus-within:bg-foreground/5"
 
 const ValueDot = ({ value }: { value: string }) => (
   <span
@@ -64,6 +66,7 @@ export function FieldPill({
   const [open, setOpen] = useState(false)
   const [highlight, setHighlight] = useState(0)
   const rootRef = useRef<HTMLDivElement>(null)
+  const inputRef = useRef<HTMLInputElement>(null)
   // Búsqueda interna, separada del valor confirmado (value): mientras se tipea, el input
   // muestra y filtra por esto; confirmar (elegir/crear) la limpia. Nunca es un valor a mostrar:
   // cerrar sin confirmar (Escape) la descarta, confirmar la manda a value.
@@ -162,13 +165,21 @@ export function FieldPill({
     // Con el dropdown abierto la raíz crea su propio stacking context: si no, el footer
     // (hermano posterior con background) pintaba encima del popup pese a su z-50.
     <div ref={rootRef} className={cn("relative min-w-0", open && "z-10", className)}>
-      <div className={cn(PILL, hasValue && "border-border-strong bg-secondary hover:bg-secondary")}>
+      {/* Todo el pill (ícono incluido) enfoca el input y abre: el ícono es parte del trigger. */}
+      <div
+        className={PILL}
+        onMouseDown={(e) => {
+          if (e.target === inputRef.current) return
+          e.preventDefault()
+          inputRef.current?.focus()
+          setOpen(true)
+        }}
+      >
         {/* Un solo <input> en los dos estados: muestra el valor confirmado o la búsqueda en curso. */}
         <span className="flex min-w-0 flex-1 items-center gap-1">
-          <span className="pointer-events-none shrink-0 text-muted-foreground [&_svg]:size-4">
-            {icon}
-          </span>
+          <span className="shrink-0 text-muted-foreground [&_svg]:size-3.5">{icon}</span>
           <input
+            ref={inputRef}
             id={id}
             value={shown}
             onChange={(e) => setSearch(e.target.value)}
@@ -181,24 +192,20 @@ export function FieldPill({
             aria-controls={`${id}-listbox`}
             aria-activedescendant={open && matches.length > 0 ? optionId(highlight) : undefined}
             autoComplete="off"
-            className="min-w-0 flex-1 truncate bg-transparent text-sm font-medium outline-none placeholder:font-normal max-md:text-md"
+            className="field-sizing-content max-w-40 min-w-0 truncate bg-transparent text-sm outline-none placeholder:text-muted-foreground/70 max-md:text-md"
           />
         </span>
-        <ChevronDown
-          aria-hidden
-          className="mr-1 size-4 shrink-0 text-muted-foreground opacity-60"
-        />
       </div>
 
       {open && (
         <ul
           id={`${id}-listbox`}
           role="listbox"
-          className="absolute top-[calc(100%+6px)] left-0 z-50 max-h-72 w-max min-w-full overflow-y-auto overscroll-contain rounded-xl bg-popover p-1 text-popover-foreground shadow-md ring-1 ring-foreground/10"
+          className="absolute top-[calc(100%+6px)] left-0 z-50 max-h-72 w-max min-w-48 overflow-y-auto overscroll-contain rounded-menu bg-popover p-1 text-popover-foreground shadow-md ring-1 ring-foreground/10"
         >
           {!q && (
             <li className="px-2 py-1.5 text-xs text-muted-foreground" aria-hidden>
-              Selecciona o crea una opción
+              Escribí para buscar o crear
             </li>
           )}
           {matches.length === 0 ? (
@@ -215,7 +222,7 @@ export function FieldPill({
                     setSearch(null)
                     setOpen(false)
                   }}
-                  className="flex w-full items-center gap-2 rounded-lg px-1.5 py-1 text-left text-sm whitespace-nowrap"
+                  className="flex w-full items-center gap-2 rounded-menu-item px-1.5 py-1 text-left text-sm whitespace-nowrap"
                 >
                   <span
                     aria-hidden
@@ -243,7 +250,7 @@ export function FieldPill({
                   onClick={() => pick(option)}
                   onPointerMove={() => setHighlight(i)}
                   className={cn(
-                    "flex w-full items-center gap-2 rounded-lg px-1.5 py-1 text-left text-sm whitespace-nowrap",
+                    "flex w-full items-center gap-2 rounded-menu-item px-1.5 py-1 text-left text-sm whitespace-nowrap",
                     i === highlight && "bg-accent text-accent-foreground",
                   )}
                 >
