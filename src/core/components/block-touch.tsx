@@ -37,7 +37,10 @@ const dimPlugin = new Plugin<number | null>({
   },
 })
 
-function useHoldDrag(editor: Editor, touch: boolean, onHold?: () => void) {
+function useHoldDrag(
+  editor: Editor,
+  { touch = false, onHold }: { touch?: boolean; onHold?: () => void } = {},
+) {
   const [dragging, setDragging] = useState(false)
   const lineRef = useRef<HTMLDivElement>(null)
 
@@ -199,19 +202,19 @@ function useHoldDrag(editor: Editor, touch: boolean, onHold?: () => void) {
     }
     // Touch: el menú contextual / lupa nativos compiten con el long-press propio. Con mouse el
     // click derecho es del usuario.
-    const ctx = (e: Event) => touch && e.preventDefault()
+    const blockContextMenu = (e: Event) => touch && e.preventDefault()
     dom.addEventListener("pointerdown", down)
     dom.addEventListener("pointermove", move)
     dom.addEventListener("pointerup", cancel)
     dom.addEventListener("pointercancel", cancel)
-    dom.addEventListener("contextmenu", ctx)
+    dom.addEventListener("contextmenu", blockContextMenu)
     return () => {
       cancel()
       dom.removeEventListener("pointerdown", down)
       dom.removeEventListener("pointermove", move)
       dom.removeEventListener("pointerup", cancel)
       dom.removeEventListener("pointercancel", cancel)
-      dom.removeEventListener("contextmenu", ctx)
+      dom.removeEventListener("contextmenu", blockContextMenu)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editor])
@@ -227,7 +230,7 @@ function useHoldDrag(editor: Editor, touch: boolean, onHold?: () => void) {
 
 // Desktop: solo el gesto (las acciones viven en el gutter).
 export function BlockHoldDrag({ editor }: { editor: Editor }) {
-  return useHoldDrag(editor, false).line
+  return useHoldDrag(editor).line
 }
 
 // Acciones de bloque en touch (prototype block-actions-mobile, variante Combo). En desktop esto
@@ -238,7 +241,10 @@ export function BlockHoldDrag({ editor }: { editor: Editor }) {
 export function BlockTouch({ editor }: { editor: Editor }) {
   const focused = useEditorState({ editor, selector: ({ editor: ed }) => ed.isFocused })
   const [open, setOpen] = useState(false)
-  const { beginDrag, dragging, line } = useHoldDrag(editor, true, () => setOpen(true))
+  const { beginDrag, dragging, line } = useHoldDrag(editor, {
+    touch: true,
+    onHold: () => setOpen(true),
+  })
   const [handleY, setHandleY] = useState<number | null>(null)
 
   // Con el teclado arriba el dock (fixed bottom) estorba: mobile-chrome lo esconde con este atributo.

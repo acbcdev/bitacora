@@ -376,14 +376,14 @@ export function useAiEdit(editor: Editor) {
                 return
               }
               const inList = isList(state.doc.resolve(at).parent)
-              const item = !!op.list
+              const isItem = !!op.list
               decos.push(
                 Decoration.widget(
                   at,
                   () => {
                     // Un ítem fuera de una lista lleva su lista; un bloque dentro de una lista, un <li>.
-                    if (item === inList) return mark(node(op.node), "ai-edit-new")
-                    if (item)
+                    if (isItem === inList) return mark(node(op.node), "ai-edit-new")
+                    if (isItem)
                       return mark(
                         node(op.list!.type.create(op.list!.attrs, op.node)),
                         "ai-edit-new",

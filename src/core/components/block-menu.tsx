@@ -100,11 +100,11 @@ export const CONVERTS: Array<{
     icon: <SigmaIcon />,
     can: () => true,
     apply: (e, t) => {
-      const item = t.node.type.name === "listItem" || t.node.type.name === "taskItem"
+      const isItem = t.node.type.name === "listItem" || t.node.type.name === "taskItem"
       // Ítem: solo su primer párrafo (textContent del ítem incluye las sublistas).
-      const latex = (item ? t.node.firstChild : t.node)?.textContent.trim() ?? ""
+      const latex = (isItem ? t.node.firstChild : t.node)?.textContent.trim() ?? ""
       const math = { type: NODE.blockMath, attrs: { latex } }
-      if (!item) {
+      if (!isItem) {
         e.chain()
           .focus()
           .insertContentAt({ from: t.pos, to: t.pos + t.node.nodeSize }, math)

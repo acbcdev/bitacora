@@ -15,7 +15,7 @@ import { Textarea } from "@/core/ui/textarea"
 const isMathNode = (name = "") => /^(inline|block)Math$/.test(name)
 const isMath = (view: EditorView, pos: number) => isMathNode(view.state.doc.nodeAt(pos)?.type.name)
 
-function setLatex(view: EditorView, pos: number, latex: string, history: boolean) {
+function setLatex(view: EditorView, pos: number, latex: string, { history }: { history: boolean }) {
   const node = view.state.doc.nodeAt(pos)!
   const tr = view.state.tr.setNodeMarkup(pos, undefined, { ...node.attrs, latex })
   view.dispatch(history ? tr : tr.setMeta("addToHistory", false))
@@ -113,17 +113,18 @@ export function editLatex(view: EditorView | undefined, pos: number) {
     // El doc pudo cambiar con el popover abierto (sync remoto): solo si el nodo sigue ahí.
     if (!isMath(view, pos)) return
     // Volver al original sin historial y aplicar el final con historial = un solo undo.
-    if (view.state.doc.nodeAt(pos)!.attrs.latex !== original) setLatex(view, pos, original, false)
+    if (view.state.doc.nodeAt(pos)!.attrs.latex !== original)
+      setLatex(view, pos, original, { history: false })
     const latex = value === null ? original : value.trim()
     if (!latex) view.dispatch(view.state.tr.delete(pos, pos + 1))
-    else if (latex !== original) setLatex(view, pos, latex, true)
+    else if (latex !== original) setLatex(view, pos, latex, { history: true })
     view.focus()
   }
   root.render(
     <LatexPopover
       anchor={anchor}
       initial={original}
-      onInput={(v) => isMath(view, pos) && setLatex(view, pos, v, false)}
+      onInput={(v) => isMath(view, pos) && setLatex(view, pos, v, { history: false })}
       onClose={close}
     />,
   )

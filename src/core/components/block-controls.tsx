@@ -65,7 +65,7 @@ export function BlockControls({
     return () => wrap.removeEventListener("mousedown", onMouseDown)
   }, [])
 
-  const { selRef, addToSel, selectBlock } = useBlockSelection(editor, target)
+  const { selRef, addToSel, extendToBlock } = useBlockSelection(editor, target)
   useHandleVisibility(editor, host, target, menuOpenRef)
 
   return (
@@ -150,7 +150,7 @@ export function BlockControls({
                   // drag es una acción default del mousedown — cancelarlo lo mata.
                   onMouseDown={(e) => {
                     if (!e.shiftKey) return
-                    selectBlock(true)
+                    extendToBlock()
                     setTimeout(() => editor.view.focus(), 0)
                   }}
                   onClick={(e) => {

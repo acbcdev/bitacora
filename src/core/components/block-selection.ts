@@ -12,7 +12,7 @@ import { isLive } from "@/core/components/block-ops"
 export const selDecoKey = new PluginKey("blockSelDeco")
 
 // Selección de bloques (multi-select NO contiguo): la lleva ESTA capa. Devuelve el set vivo
-// (`selRef`), `addToSel` y `selectBlock`; el resto (plugin de decoraciones y sync con las
+// (`selRef`), `addToSel` y `extendToBlock`; el resto (plugin de decoraciones y sync con las
 // transacciones del editor) es interno.
 export function useBlockSelection(editor: Editor, target: { current: BlockTarget | null }) {
   // Selección de bloques (multi-select NO contiguo): la lleva ESTA capa — un set de
@@ -140,14 +140,9 @@ export function useBlockSelection(editor: Editor, target: { current: BlockTarget
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editor])
 
-  const selectBlock = (shift: boolean) => {
+  const extendToBlock = () => {
     const t = target.current
     if (!t) return
-    if (!shift) {
-      // Click simple: AGREGA el bloque al multi-select (no reemplaza la selección).
-      addToSel(t)
-      return
-    }
     // Shift: extiende el rango desde el anchor actual hasta cubrir el bloque (contiguo:
     // sin meta, el sync lo adopta como set).
     const doc = editor.state.doc
@@ -159,5 +154,5 @@ export function useBlockSelection(editor: Editor, target: { current: BlockTarget
     editor.view.focus()
   }
 
-  return { selRef, addToSel, selectBlock }
+  return { selRef, addToSel, extendToBlock }
 }
