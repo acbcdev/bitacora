@@ -287,7 +287,11 @@ export function IconPicker({
       <DropoverContent
         title="Ícono del notebook"
         className="md:w-96 gap-0 p-0 max-md:min-h-[300px]"
-        onPaste={(e) => upload(e.clipboardData.files[0])}
+        // Fuera de Subir, pegar sin archivo es texto para el buscador: no es un error.
+        onPaste={(e) => {
+          const f = e.clipboardData.files[0]
+          if (f || tab === "subir") upload(f)
+        }}
         // Abrir = tipear: el foco va al buscador en vez de a la primera pestaña (que además
         // mostraba su ring). En mobile no — subiría el teclado tapando el drawer.
         onOpenAutoFocus={(e) => {
@@ -432,7 +436,7 @@ export function IconPicker({
       <input
         ref={file}
         type="file"
-        accept="image/png,image/jpeg,image/webp,image/gif"
+        accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml"
         className="hidden"
         onChange={pick}
       />

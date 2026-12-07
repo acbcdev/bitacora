@@ -1,4 +1,5 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react"
+import { toast } from "sonner"
 import { IconPicker } from "@/notebooks/icon-picker"
 import { renderApp } from "@/test/harness"
 
@@ -10,8 +11,9 @@ const { upload } = vi.hoisted(() => ({
 // así que el fake sigue siendo un vi.fn puntual. Lo que sí migra al harness es
 // el wrapper (antes render() pelado, ahora QueryClient+Router+Tooltip via renderApp).
 vi.mock("@/core/store", () => ({ store: { uploadNotebookIcon: upload } }))
+vi.mock("sonner", () => ({ toast: { error: vi.fn() } }))
 
-beforeEach(() => upload.mockClear())
+beforeEach(() => vi.clearAllMocks())
 
 function open(onChange = vi.fn()) {
   renderApp(<IconPicker icon={null} onChange={onChange} />)
@@ -38,6 +40,17 @@ test("pegar algo que no es imagen no sube nada", () => {
 
   expect(upload).not.toHaveBeenCalled()
   expect(onChange).not.toHaveBeenCalled()
+})
+
+// Copiar desde Finder o arrastrar desde otra pestaña llega sin File: antes moría en silencio.
+test("pegar sin imagen en Subir avisa en vez de no hacer nada", () => {
+  const { popover } = open()
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "Subir" }))
+
+  fireEvent.paste(popover, { clipboardData: { files: [] } })
+
+  expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(/No llegó ninguna imagen/))
+  expect(upload).not.toHaveBeenCalled()
 })
 
 test("elegir un preset lo setea y cierra el popover", async () => {
