@@ -178,7 +178,10 @@ export function HabitTileValue({
             </span>
           )}
         </span>
-        <HabitDots h={h} dots={state.days.slice(-7)} />
+        {/* Placa: aísla los dots del hatch y del glifo (mismo tono que --track en dark). */}
+        <span className="-mx-1.5 -my-1 rounded-pill bg-card/60 px-1.5 py-1">
+          <HabitDots h={h} dots={state.days.slice(-7)} />
+        </span>
       </span>
     </>
   )
