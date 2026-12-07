@@ -114,11 +114,21 @@
 
   /* Forma D (ADR 0023): xs barras · sm kbd · md ítems de menú · lg inputs/popovers (pill a h-8) ·
      xl cards y tiles · 2xl card de repaso. Botones, chips y sidebar = rounded-pill
-     (cápsula en Smooth/Curved, cuadrado-ish en presets bajos). rounded-dot = dots y barras mini (1-2px en presets bajos). */
-  --radius-xs: calc(2px * var(--radius-scale));
-  --radius-sm: calc(6px * var(--radius-scale));
-  --radius-md: calc(12px * var(--radius-scale));
-  --radius-lg: calc(var(--radius) * var(--radius-scale));
+     (cápsula en Smooth/Curved, cuadrado-ish en presets bajos). rounded-dot = dots y barras mini: redondos
+     en todo preset salvo Sharp (a 1-2px un dot de 7px se leía como cuadradito). menu = contenedor de
+     dropdowns/popovers/selects, menu-item = sus ítems. */
+  /* Curva por token, no lineal: radio = base × scale^k. k chico = el radio casi no se mueve entre
+     presets (un ítem de 2px a ×0.6 quedaba en 1.2px y perdía la forma); k = 1 = lineal para los
+     grandes, donde la diferencia entre presets sí se tiene que notar. pow(0, k) = 0 → Sharp sigue
+     siendo 0 en todo. */
+  --radius-xs: calc(2px * pow(var(--radius-scale), 0.25));
+  --radius-sm: calc(6px * pow(var(--radius-scale), 0.4));
+  --radius-md: calc(12px * pow(var(--radius-scale), 0.6));
+  --radius-lg: calc(var(--radius) * pow(var(--radius-scale), 0.8));
+  /* Contenedor de menús/dropdowns: entre sm y md, y k alto para que el preset se note. */
+  --radius-menu: calc(8px * pow(var(--radius-scale), 0.8));
+  /* Ítem adentro del menú: derivado del contenedor para que nunca sea más redondo que él. */
+  --radius-menu-item: max(0px, calc(var(--radius-menu) - 2px));
   --radius-xl: min(
     calc(24px * var(--radius-scale)),
     28px
@@ -142,12 +152,10 @@
 :root[data-radius="slight"] {
   --radius-scale: 0.3;
   --radius-pill-px: 4px;
-  --radius-dot-px: 1px;
 }
 :root[data-radius="medium"] {
   --radius-scale: 0.6;
   --radius-pill-px: 8px;
-  --radius-dot-px: 2px;
 }
 :root[data-radius="curved"] {
   --radius-scale: 1.5;
