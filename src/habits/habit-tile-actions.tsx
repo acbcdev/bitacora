@@ -12,7 +12,6 @@ export function HabitTileActions({
   state,
   total,
   running,
-  isActive,
   pending,
   quickLabel,
   onQuick,
@@ -22,7 +21,6 @@ export function HabitTileActions({
   state: HabitState
   total: number
   running: boolean
-  isActive: boolean
   pending: boolean
   quickLabel: string
   onQuick: () => void
@@ -56,7 +54,7 @@ export function HabitTileActions({
         // Monocromo (ADR 0023): activo = primario sólido, reposo = chip neutro.
         className={cn(
           "shrink-0",
-          isActive
+          running
             ? "bg-primary text-primary-foreground hover:bg-primary"
             : "bg-secondary text-secondary-foreground hover:bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_8%)]",
           // Hint visual de guardado, NO guard duro: disabled bloquearía el tap siguiente y el

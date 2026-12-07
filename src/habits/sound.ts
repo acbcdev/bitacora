@@ -310,7 +310,7 @@ function fallbackBeep(repeats: number) {
 }
 
 // once = preview de settings: una sola pasada y sin vibración.
-export function playDoneSound(once = false) {
+export function playDoneSound({ once = false } = {}) {
   const repeats = once ? 1 : 3
   // Off = silencio total: ni tono ni vibración.
   if (getSound() === "off") return

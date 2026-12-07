@@ -181,7 +181,7 @@ export function HabitTiles() {
         <HabitHotkey key={e.h.id} n={i + 1} onHit={() => quick(e)} />
       ))}
 
-      {/* Se monta abierto y se desmonta al cerrar, igual que NotebookForm: así el `+` entra derecho
+      {/* Se monta abierto y se desmonta al cerrar: así el `+` entra derecho
           al form y "ver todos" a la lista, sin que el estado del anterior sobreviva. */}
       {open && <HabitsDialog startNew={open === "new"} onClose={() => setOpen(null)} />}
     </div>
@@ -217,8 +217,6 @@ function HabitTile({
   const paused = h.metric === "time" && !running && total > 0 && !met
   // Pausado = el mismo reloj, congelado en lo guardado (total viene en segundos).
   const r: Run = { running, clock: clock ?? (paused ? formatClock(total) : null), paused }
-  // Check cumplido ya no es "activo": el hero lleva la marca y el botón pasa a deshacer.
-  const isActive = running
   // Glifo: 'lucide:Name' sin el tinte; null = fallback; undefined = imagen/emoji → sin glifo.
   const glyph = !h.icon ? null : h.icon.startsWith("lucide:") ? h.icon.split("|")[0] : undefined
   const [zoom, setZoom] = useState(false)
@@ -304,7 +302,6 @@ function HabitTile({
           state={state}
           total={total}
           running={running}
-          isActive={isActive}
           pending={pending}
           quickLabel={quickLabel(h, r)}
           onQuick={onQuick}

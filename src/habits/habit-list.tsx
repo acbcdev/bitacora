@@ -119,7 +119,6 @@ export function HabitListRow({
         state={state}
         total={total}
         running={running}
-        isActive={running}
         pending={pending}
         quickLabel={quickLabel(h, r)}
         onQuick={onQuick}

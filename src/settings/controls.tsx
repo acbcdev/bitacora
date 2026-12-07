@@ -84,7 +84,7 @@ export function SoundPicker() {
     const next = ids[(ids.indexOf(sound) + d + ids.length) % ids.length]
     setSound(next)
     setCurrent(next)
-    playDoneSound(true)
+    playDoneSound({ once: true })
   }
 
   return (
@@ -118,7 +118,7 @@ export function SoundPicker() {
           size="icon"
           className="rounded-pill"
           aria-label="Probar"
-          onClick={() => playDoneSound(true)}
+          onClick={() => playDoneSound({ once: true })}
         >
           <Play className="fill-current" />
         </Button>
