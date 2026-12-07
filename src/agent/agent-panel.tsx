@@ -437,7 +437,7 @@ function Chat({
                 dialogHost
                   ? setDialogUi({ wide: !dialogUi.wide })
                   : route
-                    ? back(true)
+                    ? back({ reopen: true })
                     : navigate(`/chat/${chatId}`)
               }
             >
@@ -455,7 +455,11 @@ function Chat({
                 aria-label={dialogHost ? "Minimizar" : "Cerrar"}
                 className="shrink-0"
                 onClick={() =>
-                  dialogHost ? setDialogUi({ min: true }) : route ? back(false) : setOpen(false)
+                  dialogHost
+                    ? setDialogUi({ min: true })
+                    : route
+                      ? back({ reopen: false })
+                      : setOpen(false)
                 }
               >
                 {dialogHost ? (
@@ -551,7 +555,11 @@ function Chat({
                 )}
                 <div className="flex gap-2">
                   {blocked ? (
-                    <Button size="sm" variant="destructive" onClick={() => void undo(true)}>
+                    <Button
+                      size="sm"
+                      variant="destructive"
+                      onClick={() => void undo({ force: true })}
+                    >
                       Deshacer igual
                     </Button>
                   ) : (

@@ -61,7 +61,7 @@ export function AttachMenu({
   const [on, setOn] = useState(false)
   const [q, setQ] = useState("")
   const vision = supportsVision(caps)
-  const list = useContextList(open, q, taken, false)
+  const list = useContextList(open, q, taken, { arrows: false })
   const pickRef = usePickRef(onPick)
 
   function close() {

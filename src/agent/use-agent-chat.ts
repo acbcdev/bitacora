@@ -182,7 +182,7 @@ export function useAgentChat(provider: ProviderConfig, modelId: string) {
     refresh()
   }
 
-  async function undo(force = false) {
+  async function undo({ force = false } = {}) {
     try {
       const r: UndoResult = await session.undo({ force })
       patchTurn({ blocked: r.status === "changed" ? r.labels : null })

@@ -15,7 +15,7 @@ export function useChatRoute(
   const navigate = useNavigate()
   const { setOpen } = useAgentUi()
   const fromApp = useLocation().key !== "default"
-  const back = (reopen: boolean) => {
+  const back = ({ reopen }: { reopen: boolean }) => {
     setOpen(reopen)
     if (fromApp) navigate(-1)
     else navigate("/", { replace: true })

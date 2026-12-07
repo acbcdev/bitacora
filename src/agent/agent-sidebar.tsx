@@ -76,7 +76,7 @@ export function useSidebarWidth(key: string, initial: number) {
       localStorage.setItem(key, String(width))
     },
   }
-  const handle = (
+  const resizeHandle = (
     <div
       role="separator"
       aria-orientation="vertical"
@@ -85,7 +85,7 @@ export function useSidebarWidth(key: string, initial: number) {
       className="absolute inset-y-0 left-0 z-20 w-1 cursor-col-resize touch-none hover:bg-border active:bg-border"
     />
   )
-  return { width, dragging, handle }
+  return { width, dragging, resizeHandle }
 }
 
 // Sidebar derecho del Agente fuera de notebooks. SidebarProvider anidado con `contents`: el
@@ -93,7 +93,7 @@ export function useSidebarWidth(key: string, initial: number) {
 export function AgentSidebar() {
   const { open, setOpen } = useAgentUi()
   const isMobile = useIsMobile()
-  const { width, dragging, handle } = useSidebarWidth("agent-sidebar-width", 384)
+  const { width, dragging, resizeHandle } = useSidebarWidth("agent-sidebar-width", 384)
   // Fuera de notebooks no hay pestañas: solo Agente.
   if (isMobile)
     return (
@@ -126,7 +126,7 @@ export function AgentSidebar() {
         </Button>
       )}
       <Sidebar side="right" collapsible="offcanvas" aria-label="Agente">
-        {handle}
+        {resizeHandle}
         <AgentSlot />
       </Sidebar>
     </SidebarProvider>

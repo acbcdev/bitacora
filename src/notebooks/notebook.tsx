@@ -168,7 +168,7 @@ export function Notebook({ focus, onToggleFocus }: { focus: boolean; onToggleFoc
   // carga `notebook` es undefined y sin este orden flasheaba el "no existe".
   // Default por pantalla (si el usuario nunca lo arrastró): más ancho en monitores grandes, donde
   // 272px se veía chico para el índice y sobre todo para el chat.
-  const { width, dragging, handle } = useSidebarWidth(
+  const { width, dragging, resizeHandle } = useSidebarWidth(
     "notebook-sidebar-width",
     innerWidth >= 1536 ? 400 : innerWidth >= 1280 ? 336 : 272,
   )
@@ -273,7 +273,7 @@ export function Notebook({ focus, onToggleFocus }: { focus: boolean; onToggleFoc
 
       {!focus && !isMobile && (
         <Sidebar side="right" collapsible="offcanvas">
-          {handle}
+          {resizeHandle}
           {agent.open ? <AgentSlot /> : index}
         </Sidebar>
       )}

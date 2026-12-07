@@ -21,7 +21,12 @@ const ICON = { nota: FileText, notebook: undefined, habito: Target }
 export const optionKey = (o: { kind: PickKind; id: string }) => `${o.kind}:${o.id}`
 
 // Estado y teclado compartidos por `@` y `+`: ↑↓ recorren, ←→ cambian de categoría (`arrows`).
-export function useContextList(open: OpenContext, query: string, taken: string[], arrows = true) {
+export function useContextList(
+  open: OpenContext,
+  query: string,
+  taken: string[],
+  { arrows = true } = {},
+) {
   const [tab, setTab] = useState<Tab>()
   const [active, setActive] = useState(0)
   const { data: snap } = useSnapshot((s) => s)
