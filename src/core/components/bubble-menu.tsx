@@ -206,7 +206,7 @@ function ClearButton({ kind, onClear }: { kind: "color" | "highlight"; onClear: 
       type="button"
       data-testid={`clear-${kind}`}
       onClick={onClear}
-      className="mt-1 w-full rounded-md px-2 py-1 text-left text-sm hover:bg-muted"
+      className="mt-1 w-full rounded-menu-item px-2 py-1 text-left text-sm hover:bg-muted"
     >
       Quitar
     </button>
@@ -245,7 +245,7 @@ function ColorPopover({
     >
       <PopoverTrigger asChild>{children}</PopoverTrigger>
       <PopoverContent
-        className="w-auto gap-0 rounded-lg p-1.5"
+        className="w-auto gap-0 p-1"
         onMouseDown={preventFocus}
         // El foco queda en el editor: si Radix enfocara el content, el bubble (fuera del
         // alcance de su isChildOfMenu) se ocultaba al abrir y quedaba desmontado.
@@ -514,7 +514,7 @@ export function FormatBubbleMenu({ editor, runAi }: { editor: Editor; runAi: Run
             </button>
           </PopoverTrigger>
           <PopoverContent
-            className="w-[200px] gap-0 rounded-lg p-1.5"
+            className="w-[200px] gap-0 p-1"
             align="start"
             onMouseDown={preventFocus}
             onOpenAutoFocus={(e) => e.preventDefault()}
@@ -525,7 +525,7 @@ export function FormatBubbleMenu({ editor, runAi }: { editor: Editor; runAi: Run
                 key={sk.label}
                 type="button"
                 onClick={() => runSkill(i)}
-                className="flex w-full items-center rounded-md px-2 py-1.5 text-left text-sm transition-colors hover:bg-muted"
+                className="flex w-full items-center rounded-menu-item px-2 py-1.5 text-left text-sm transition-colors hover:bg-muted"
               >
                 {sk.label}
               </button>
@@ -556,7 +556,7 @@ export function FormatBubbleMenu({ editor, runAi }: { editor: Editor; runAi: Run
             </button>
           </PopoverTrigger>
           <PopoverContent
-            className="w-[200px] gap-0 rounded-lg p-1.5"
+            className="w-[200px] gap-0 p-1"
             align="start"
             onMouseDown={preventFocus}
             onOpenAutoFocus={(e) => e.preventDefault()}
@@ -571,7 +571,7 @@ export function FormatBubbleMenu({ editor, runAi }: { editor: Editor; runAi: Run
                     type="button"
                     data-testid={`turn-item-${i}`}
                     onClick={() => applyBlock(i)}
-                    className="flex items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-sm transition-colors hover:bg-muted data-[active]:text-foreground"
+                    className="flex items-center gap-2.5 rounded-menu-item px-2 py-1.5 text-left text-sm transition-colors hover:bg-muted data-[active]:text-foreground"
                     data-active={current || undefined}
                   >
                     <span className="text-muted-foreground">

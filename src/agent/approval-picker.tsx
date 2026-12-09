@@ -52,7 +52,7 @@ export function ApprovalPicker() {
       </DropdownMenuTrigger>
       <DropdownMenuContent
         align="start"
-        className="w-72 max-w-(--radix-dropdown-menu-content-available-width) rounded-xl p-1.5"
+        className="w-72 max-w-(--radix-dropdown-menu-content-available-width)"
       >
         <DropdownMenuRadioGroup
           value={level}
@@ -64,11 +64,11 @@ export function ApprovalPicker() {
               <DropdownMenuRadioItem
                 key={l.id}
                 value={l.id}
-                className="group/dropdown-menu-item items-center gap-3 rounded-lg px-2 py-2 pr-9"
+                className="group/dropdown-menu-item items-center gap-3 px-2 py-2 pr-9"
               >
                 <span
                   className={cn(
-                    "grid size-7 shrink-0 place-items-center rounded-md bg-muted text-muted-foreground group-focus/dropdown-menu-item:bg-background",
+                    "grid size-7 shrink-0 place-items-center rounded-sm bg-muted text-muted-foreground group-focus/dropdown-menu-item:bg-background",
                     l.id === "skip" && "text-warning",
                   )}
                 >

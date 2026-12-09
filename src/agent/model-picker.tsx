@@ -43,7 +43,7 @@ function Models({
           className="h-11 w-full bg-transparent text-sm outline-hidden placeholder:text-muted-foreground"
         />
       </div>
-      <Command.List className="max-h-80 overflow-y-auto p-1.5">
+      <Command.List className="max-h-80 overflow-y-auto p-1">
         <Command.Empty className="px-3 py-8 text-center text-sm text-muted-foreground">
           Ningún modelo coincide
         </Command.Empty>
@@ -61,7 +61,7 @@ function Models({
                     saveAgentSettings({ ...settings, active: { providerId: p.id, modelId: m.id } })
                     onPick()
                   }}
-                  className="flex cursor-default flex-col gap-0.5 rounded-lg px-3 py-2 transition-colors duration-100 data-selected:bg-accent"
+                  className="flex cursor-default flex-col gap-0.5 rounded-menu-item px-3 py-2 transition-colors duration-100 data-selected:bg-accent"
                 >
                   <span className="flex items-center gap-2 text-sm">
                     <span className="truncate">{m.id}</span>
@@ -104,7 +104,8 @@ export function ModelPicker({
       </PopoverTrigger>
       <PopoverContent
         align="start"
-        className="w-80 max-w-(--radix-popover-content-available-width) gap-0 rounded-xl p-0"
+        variant="search"
+        className="w-80 max-w-(--radix-popover-content-available-width)"
       >
         <Models
           settings={settings}

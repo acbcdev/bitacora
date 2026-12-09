@@ -103,7 +103,8 @@ export function AttachMenu({
         <PopoverContent
           side="top"
           align="start"
-          className="h-80 w-96 max-w-[calc(100vw-1.5rem)] gap-0 rounded-xl p-0"
+          variant="search"
+          className="h-80 w-96 max-w-[calc(100vw-1.5rem)]"
         >
           <div className="flex shrink-0 items-center gap-2 border-b px-3">
             <Search className="size-4 text-muted-foreground" />

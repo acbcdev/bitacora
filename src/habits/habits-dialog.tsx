@@ -133,7 +133,7 @@ export function HabitsDialog({ startNew, onClose }: { startNew: boolean; onClose
                         setView("detail")
                       }}
                       className={cn(
-                        "flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2 text-sm hover:bg-accent",
+                        "flex cursor-pointer items-center gap-2.5 rounded-menu-item px-2.5 py-2 text-sm hover:bg-accent",
                         on && "bg-accent font-medium",
                       )}
                     >

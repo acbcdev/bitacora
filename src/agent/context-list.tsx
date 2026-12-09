@@ -124,7 +124,7 @@ export function ContextList({
               onMouseEnter={() => setActive(i)}
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => onPick(o)}
-              className="flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-sm aria-selected:bg-muted"
+              className="flex cursor-pointer items-center gap-3 rounded-menu-item px-3 py-2 text-sm aria-selected:bg-muted"
             >
               {o.kind === "nota" ? (
                 <FileText className="size-4 shrink-0 text-muted-foreground" />
