@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react"
 import { toast } from "sonner"
-import { IconPicker } from "@/notebooks/icon-picker"
+import { IconPicker, step } from "@/notebooks/icon-picker"
 import { renderApp } from "@/test/harness"
 
 const { upload } = vi.hoisted(() => ({
@@ -90,4 +90,48 @@ test("el buscador encuentra emojis por su nombre en español", () => {
 
   expect(screen.getByLabelText("🚀")).toBeInTheDocument()
   expect(screen.queryByLabelText("🍕")).not.toBeInTheDocument()
+})
+
+const search = () => screen.getByLabelText("Buscar icono o emoji")
+
+test("el buscador encuentra presets por keyword en español, sin tildes y con varios términos", () => {
+  open()
+
+  fireEvent.change(search(), { target: { value: "termometro" } })
+  expect(screen.getByLabelText("Thermometer")).toBeInTheDocument()
+
+  fireEvent.change(search(), { target: { value: "libro abierto" } })
+  expect(screen.getByLabelText("BookOpen")).toBeInTheDocument()
+  expect(screen.queryByLabelText("Book")).not.toBeInTheDocument()
+})
+
+test("tipear y Enter elige el primer resultado", () => {
+  const { onChange } = open()
+
+  fireEvent.change(search(), { target: { value: "cerebro" } })
+  fireEvent.keyDown(search(), { key: "Enter" })
+
+  expect(onChange).toHaveBeenCalledWith("lucide:Brain")
+})
+
+// matchMedia del setup no matchea → 7 columnas (layout mobile).
+test("las flechas mueven la celda marcada y Enter la elige", () => {
+  const { onChange } = open()
+
+  fireEvent.keyDown(search(), { key: "ArrowDown" }) // entra a la grilla: Book
+  fireEvent.keyDown(search(), { key: "ArrowRight" }) // Bookmark
+  fireEvent.keyDown(search(), { key: "ArrowDown" }) // 7 más abajo: Newspaper
+  expect(screen.getByLabelText("Newspaper")).toHaveAttribute("data-active")
+  fireEvent.keyDown(search(), { key: "Enter" })
+
+  expect(onChange).toHaveBeenCalledWith("lucide:Newspaper")
+})
+
+test("arriba/abajo cruzan de grupo respetando la columna", () => {
+  // Grupos de 33 y 5 en 10 columnas: la última fila del primero tiene 3 ítems (30–32).
+  expect(step([33, 5], 25, "ArrowDown", 10)).toBe(32) // fila corta debajo → su último
+  expect(step([33, 5], 32, "ArrowDown", 10)).toBe(35) // col 2 del grupo siguiente
+  expect(step([33, 5], 35, "ArrowUp", 10)).toBe(32) // vuelve a la col 2
+  expect(step([33, 5], 37, "ArrowUp", 10)).toBe(32) // col 4 no existe arriba → último
+  expect(step([33, 5], 37, "ArrowDown", 10)).toBe(37) // fondo: se queda
 })

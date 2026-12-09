@@ -1,10 +1,10 @@
-import { useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { Search, Shuffle, Smile } from "lucide-react"
 import { EMOJIS, TONES, TONEABLE } from "@/notebooks/emojis"
 import { NotebookIcon, ICON_TINTS, TINT_DOTS } from "@/notebooks/notebook-icon"
 import { PRESET_GROUPS } from "@/notebooks/preset-icons"
 import { IconUploadZone } from "@/notebooks/icon-upload-zone"
-import { useIconSearch } from "@/notebooks/use-icon-search"
+import { keywordsOf, useIconSearch } from "@/notebooks/use-icon-search"
 import { useIconUpload } from "@/notebooks/use-icon-upload"
 import { Button } from "@/core/ui/button"
 import { Kbd } from "@/core/ui/kbd"
@@ -20,6 +20,37 @@ type GridProps = {
   onPick: (item: string) => void
   render: (item: string) => React.ReactNode
   nav: boolean
+  cursor: number | null // índice plano (todos los grupos en fila) de la celda marcada por teclado
+}
+
+// Flechas sobre la grilla agrupada. Izq/der recorren la lista plana; arriba/abajo saltan una
+// fila respetando la columna, y al cruzar de grupo caen en la misma columna del grupo vecino
+// (o en su último ítem si esa fila es corta) — con índice plano ± cols se desalinearía, porque
+// cada grupo arranca fila nueva.
+export function step(sizes: number[], i: number, key: string, cols: number) {
+  const total = sizes.reduce((a, b) => a + b, 0)
+  if (key === "ArrowLeft") return Math.max(i - 1, 0)
+  if (key === "ArrowRight") return Math.min(i + 1, total - 1)
+  let g = 0
+  let start = 0
+  while (i >= start + sizes[g]) start += sizes[g++]
+  const j = i - start
+  const col = j % cols
+  if (key === "ArrowDown") {
+    if (j + cols < sizes[g]) return i + cols
+    // Fila corta debajo dentro del mismo grupo: su último ítem.
+    if (Math.floor(j / cols) < Math.floor((sizes[g] - 1) / cols)) return start + sizes[g] - 1
+    if (g + 1 < sizes.length) return start + sizes[g] + Math.min(col, sizes[g + 1] - 1)
+    return i
+  }
+  if (key === "ArrowUp") {
+    if (j >= cols) return i - cols
+    if (g === 0) return i
+    const prev = sizes[g - 1]
+    const lastRow = Math.floor((prev - 1) / cols) * cols
+    return start - prev + Math.min(lastRow + col, prev - 1)
+  }
+  return i
 }
 
 // Pestaña con secciones (título = texto pelado, sin fondo). Celdas fijas (min-content) pegadas
@@ -37,8 +68,13 @@ function GroupedGrid({ value, ...props }: GridProps & { value: string }) {
   )
 }
 
-function Grid({ groups, selected, onPick, render, nav }: GridProps) {
+function Grid({ groups, selected, onPick, render, nav, cursor }: GridProps) {
   const root = useRef<HTMLDivElement>(null)
+
+  // La celda marcada sigue visible al navegar con flechas (jsdom no tiene scrollIntoView).
+  useEffect(() => {
+    root.current?.querySelector("[data-active]")?.scrollIntoView?.({ block: "nearest" })
+  }, [cursor])
   const [active, setActive] = useState(groups[0]?.label)
   // scrollTop destino de un click en el nav: mientras el smooth scroll pasa por los grupos del
   // medio el spy no los marca (si no, el activo parpadea). Se libera al llegar.
@@ -94,7 +130,7 @@ function Grid({ groups, selected, onPick, render, nav }: GridProps) {
         onWheel={() => (jump.current = null)}
         onTouchStart={() => (jump.current = null)}
       >
-        {groups.map((g) => (
+        {groups.map((g, gi) => (
           <div key={g.label}>
             <div
               data-group={g.label}
@@ -103,10 +139,12 @@ function Grid({ groups, selected, onPick, render, nav }: GridProps) {
               {g.label}
             </div>
             <div className="grid grid-cols-[repeat(7,min-content)] justify-start gap-0 max-md:gap-1 md:grid-cols-[repeat(10,min-content)]">
-              {g.items.map((item) => (
+              {g.items.map((item, j) => (
                 <IconButton
                   key={item}
                   label={item}
+                  title={keywordsOf(item)}
+                  active={cursor === offset(groups, gi) + j}
                   selected={selected(item)}
                   onClick={() => onPick(item)}
                 >
@@ -149,13 +187,20 @@ function Grid({ groups, selected, onPick, render, nav }: GridProps) {
   )
 }
 
+const offset = (groups: Group[], gi: number) =>
+  groups.slice(0, gi).reduce((n, g) => n + g.items.length, 0)
+
 function IconButton({
   label,
+  title,
+  active,
   selected,
   onClick,
   children,
 }: {
   label: string
+  title?: string
+  active: boolean
   selected: boolean
   onClick: () => void
   children: React.ReactNode
@@ -166,13 +211,18 @@ function IconButton({
       variant="ghost"
       size="icon"
       aria-label={label}
+      title={title}
       aria-pressed={selected}
+      data-active={active || undefined}
       // rounded-lg y no el rounded-full del Button: el emoji llena casi todo el círculo y le
       // tapa el borde — con esquinas el fondo asoma alrededor del glifo y se lee como celda.
       // Elegido = fondo + anillo interno; bg-muted solo no contrasta contra bg-popover.
       className={cn(
         "rounded-lg hover:bg-foreground/8 max-md:size-11 md:size-9",
         selected && "bg-foreground/10 text-foreground ring-1 ring-foreground/20 ring-inset",
+        // Marcada por teclado: mismo fill que el ítem seleccionado del command palette, sin
+        // anillo (el foco real sigue en el buscador para poder seguir tipeando).
+        active && "bg-foreground/9 text-foreground",
       )}
       onClick={onClick}
     >
@@ -199,6 +249,31 @@ export function IconPicker({
   const [tab, setTab] = useState("iconos")
   const [query, setQuery] = useState("")
   const { q, presetGroups, emojiGroups } = useIconSearch(query)
+  // Celda marcada con flechas; null = nadie. Con búsqueda la primera queda marcada sola, así
+  // tipear + Enter elige el primer resultado.
+  const [active, setActive] = useState<number | null>(null)
+  const groups = tab === "iconos" ? presetGroups : emojiGroups
+  const marked = active ?? (q ? 0 : null)
+
+  function pickItem(item: string) {
+    set(tab === "iconos" ? `lucide:${item}` : item)
+  }
+
+  function onSearchKey(e: React.KeyboardEvent) {
+    const sizes = groups.map((g) => g.items.length)
+    if (!sizes.length) return
+    if (e.key === "Enter") {
+      e.preventDefault()
+      pickItem(groups.flatMap((g) => g.items)[marked ?? 0])
+      return
+    }
+    if (!e.key.startsWith("Arrow")) return
+    // Izq/der mueven el caret mientras se tipea; recién navegan si ya se bajó a la grilla.
+    if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && active === null && query) return
+    e.preventDefault()
+    const cols = matchMedia("(min-width: 48rem)").matches ? 10 : 7
+    setActive(marked === null ? 0 : step(sizes, marked, e.key, cols))
+  }
 
   function set(v: string | null) {
     onChange(v)
@@ -263,7 +338,10 @@ export function IconPicker({
       open={open}
       onOpenChange={(o) => {
         setOpen(o)
-        if (o) setQuery("") // el buscador arranca limpio en cada apertura
+        if (o) {
+          setQuery("") // el buscador arranca limpio en cada apertura
+          setActive(null)
+        }
       }}
     >
       <DropoverTrigger asChild>
@@ -300,7 +378,14 @@ export function IconPicker({
           search.current?.focus()
         }}
       >
-        <Tabs value={tab} onValueChange={setTab} className="min-h-0 max-md:flex-1 gap-0">
+        <Tabs
+          value={tab}
+          onValueChange={(t) => {
+            setTab(t)
+            setActive(null)
+          }}
+          className="min-h-0 max-md:flex-1 gap-0"
+        >
           {/* El borde del header hace de riel del subrayado de la pestaña activa. */}
           <div className="flex items-center border-b px-1.5">
             <TabsList variant="line">
@@ -333,7 +418,11 @@ export function IconPicker({
                   ref={search}
                   type="search"
                   value={query}
-                  onChange={(e) => setQuery(e.target.value)}
+                  onChange={(e) => {
+                    setQuery(e.target.value)
+                    setActive(null)
+                  }}
+                  onKeyDown={onSearchKey}
                   placeholder={tab === "iconos" ? "Buscar ícono…" : "Buscar emoji…"}
                   aria-label="Buscar icono o emoji"
                   className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground max-md:text-md [&::-webkit-search-cancel-button]:hidden"
@@ -392,6 +481,7 @@ export function IconPicker({
             value="iconos"
             nav={q === ""}
             groups={presetGroups}
+            cursor={tab === "iconos" ? marked : null}
             selected={(n) => icon === `lucide:${n}`}
             onPick={(n) => set(`lucide:${n}`)}
             render={(n) => <NotebookIcon icon={`lucide:${n}`} className="size-5 max-md:size-6" />}
@@ -405,6 +495,7 @@ export function IconPicker({
             value="emojis"
             nav={q === ""}
             groups={emojiGroups}
+            cursor={tab === "emojis" ? marked : null}
             selected={(e) => icon === e}
             onPick={(e) => set(e)}
             render={(emoji) => (

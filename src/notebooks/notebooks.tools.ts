@@ -44,6 +44,7 @@ export const notebooksTools: AgentTool[] = [
           fuente: n.source,
           notas: n.notes,
           ultimo_repaso: n.last_read ? dayKey(new Date(n.last_read)) : null,
+          pendiente: view.pending().has(n.id) ? "si" : null,
         }),
       )
       return [
