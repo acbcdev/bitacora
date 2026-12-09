@@ -1,4 +1,4 @@
-import { Eye, Hand, Zap } from "lucide-react"
+import { Hand, Zap } from "lucide-react"
 import { Button } from "@/core/ui/button"
 import {
   Select,
@@ -46,10 +46,6 @@ const LEVEL_INFO: Record<ApprovalLevel, { icon: typeof Hand; desc: string }> = {
   ask: {
     icon: Hand,
     desc: "Cada cambio pasa por una Propuesta que aprobás vos.",
-  },
-  review: {
-    icon: Eye,
-    desc: "Aplica solo lo aditivo. Lo que borra o reemplaza te lo pregunta.",
   },
   skip: {
     icon: Zap,

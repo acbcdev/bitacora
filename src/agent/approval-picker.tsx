@@ -1,6 +1,6 @@
 import type { ComponentType } from "react"
 import { useStored } from "@/core/lib/hooks/use-stored"
-import { ChevronDown, Eye, Hand, Zap } from "lucide-react"
+import { ChevronDown, Hand, Zap } from "lucide-react"
 import { Button } from "@/core/ui/button"
 import {
   DropdownMenu,
@@ -22,10 +22,9 @@ export function useApprovalLevel(): ApprovalLevel {
   return parseApprovalLevel(useStored(APPROVAL_KEY))
 }
 
-// Qué hace cada nivel — espeja `autoApplies` en core/agent/approval.ts.
+// Qué hace cada nivel — espeja `skip` en core/agent/turn.ts.
 const INFO: Record<ApprovalLevel, { icon: ComponentType<{ className?: string }>; desc: string }> = {
   ask: { icon: Hand, desc: "Cada cambio pasa por una Propuesta que aprobás vos." },
-  review: { icon: Eye, desc: "Aplica solo lo aditivo. Lo que borra o reemplaza te lo pregunta." },
   skip: { icon: Zap, desc: "Aplica todo sin preguntar. Solo si confiás en el modelo." },
 }
 
