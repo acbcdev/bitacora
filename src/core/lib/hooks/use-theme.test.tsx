@@ -53,20 +53,15 @@ test("dos consumidores ven el mismo valor", () => {
   expect(screen.getByText("b:false")).toBeInTheDocument()
 })
 
-test("con View Transition aplica el cambio dentro del callback y limpia theme-switching", async () => {
-  let finish!: () => void
-  const finished = new Promise<void>((r) => (finish = r))
+test("con View Transition aplica el cambio dentro del callback", () => {
   document.startViewTransition = vi.fn((update: () => void) => {
     update()
-    return { finished }
   }) as unknown as typeof document.startViewTransition
   vi.stubGlobal("matchMedia", () => ({ matches: false }))
   const { result } = renderHook(() => useTheme())
   act(() => result.current[1]())
-  expect(document.documentElement).toHaveClass("theme-switching")
+  expect(document.startViewTransition).toHaveBeenCalled()
   expect(result.current[0]).toBe(false)
-  await act(async () => finish())
-  expect(document.documentElement).not.toHaveClass("theme-switching")
   Reflect.deleteProperty(document, "startViewTransition")
   vi.unstubAllGlobals()
 })

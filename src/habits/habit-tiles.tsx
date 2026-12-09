@@ -171,7 +171,7 @@ export function HabitTiles() {
           items={sorted}
           grid="grid grid-cols-[repeat(auto-fill,minmax(310px,1fr))] gap-3"
           arrived={arrived}
-          render={(e, hidden) => <HabitTile key={e.h.id} {...props(e)} hidden={hidden} />}
+          render={(e) => <HabitTile key={e.h.id} {...props(e)} />}
         />
       )}
 
@@ -197,7 +197,6 @@ function HabitTile({
   onQuick,
   lingering,
   leaving,
-  hidden,
 }: {
   e: Entry
   total: number
@@ -207,7 +206,6 @@ function HabitTile({
   onQuick: () => void
   lingering: boolean
   leaving: boolean
-  hidden: boolean
 }) {
   const met = meets(h.kind, total, h.target)
   const tone = tileTone(h, total, met)
@@ -226,11 +224,10 @@ function HabitTile({
   return (
     // Bloque que sube sobre hatch (spec, ADR 0023): vacío = hatch, progreso = bloque a pct.
     <div
-      // Nombre de view-transition = se desliza cuando cambia el orden. Sin nombre: el que sale
-      // (hace su propio fade) y el plegado (el snapshot ignora el overflow del fold y flotaría).
-      style={leaving || hidden ? undefined : { viewTransitionName: `habit-${h.id}` }}
+      // data-habit = el FLIP de use-habit-linger lo desliza cuando cambia el orden.
+      data-habit={h.id}
       className={cn(
-        "group hatch relative flex min-h-35 flex-col justify-between gap-3 overflow-hidden rounded-xl bg-card p-4 shadow-card [view-transition-class:habit]",
+        "group hatch relative flex min-h-35 flex-col justify-between gap-3 overflow-hidden rounded-xl bg-card p-4 shadow-card",
         leaving && "animate-out fill-mode-forwards fade-out zoom-out-95 duration-200 ease-out",
       )}
     >

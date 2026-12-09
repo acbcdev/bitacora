@@ -34,13 +34,7 @@ export function useTheme() {
     // View Transition nativa: cross-fade del root entre temas. Sin soporte o con reduced-motion, cambio seco.
     if (!document.startViewTransition || matchMedia("(prefers-reduced-motion: reduce)").matches)
       return flip()
-    // Los tiles de hábitos tienen view-transition-name propio y se pintarían ENCIMA del dialog:
-    // se anulan (index.css) mientras dura el cambio de tema.
-    const root = document.documentElement
-    root.classList.add("theme-switching")
-    document
-      .startViewTransition(() => flushSync(flip))
-      .finished.finally(() => root.classList.remove("theme-switching"))
+    document.startViewTransition(() => flushSync(flip))
   }, [dark, setDark])
   return [dark, toggle] as const
 }

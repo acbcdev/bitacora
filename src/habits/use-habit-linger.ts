@@ -13,12 +13,26 @@ export const LINGER = 1800
 const LEAVE = 200
 const ARRIVED = 2600
 
-// View Transitions nativas: los tiles con view-transition-name se deslizan al hueco (FLIP del
-// browser). Sin soporte o con reduced-motion, cambio seco.
-function transition(fn: () => void) {
-  if (!document.startViewTransition || matchMedia("(prefers-reduced-motion: reduce)").matches)
-    return fn()
-  document.startViewTransition(() => flushSync(fn))
+// FLIP a mano (WAAPI): cada tile se desliza de su rect viejo al nuevo. NO View Transitions: sus
+// snapshots se pintan en una capa por encima de TODO — tapaban dialogs abiertos y escapaban el
+// overflow del plegado. El transform vive en el árbol normal: respeta z-index y clipping.
+// El que sale ya hizo su fade: aparece seco en su lugar nuevo.
+function transition(leaving: string, fn: () => void) {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return fn()
+  const tiles = () => document.querySelectorAll<HTMLElement>("[data-habit]")
+  const before = new Map([...tiles()].map((el) => [el.dataset.habit, el.getBoundingClientRect()]))
+  flushSync(fn)
+  for (const el of tiles()) {
+    const a = before.get(el.dataset.habit)
+    if (!a || el.dataset.habit === leaving) continue
+    const b = el.getBoundingClientRect()
+    const [dx, dy] = [a.left - b.left, a.top - b.top]
+    if (!dx && !dy) continue
+    el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }], {
+      duration: 340,
+      easing: "cubic-bezier(0.23, 1, 0.32, 1)",
+    })
+  }
 }
 
 export function useHabitLinger(entries: { h: Habit; state: { met: boolean } }[]) {
@@ -51,7 +65,7 @@ export function useHabitLinger(entries: { h: Habit; state: { met: boolean } }[])
         window.setTimeout(() => {
           setLeaving(h.id)
           window.setTimeout(() => {
-            transition(() => {
+            transition(h.id, () => {
               setLeaving(null)
               setLingering(drop(h.id))
             })

@@ -21,8 +21,7 @@ export function HabitFold<T extends { h: Habit; state: { met: boolean } }>({
 }: {
   items: T[]
   grid: string
-  // hidden = está plegado (fuera de vista): el tile no debe participar de view transitions.
-  render: (item: T, hidden: boolean) => ReactNode
+  render: (item: T) => ReactNode
   // Hábito recién cumplido que acaba de caer acá: la fila lo anuncia en vez de la lista de nombres.
   arrived?: string | null
 }) {
@@ -40,7 +39,7 @@ export function HabitFold<T extends { h: Habit; state: { met: boolean } }>({
 
   return (
     <>
-      <div className={grid}>{items.slice(0, visible).map((i) => render(i, false))}</div>
+      <div className={grid}>{items.slice(0, visible).map(render)}</div>
       {rest.length > 0 && (
         <>
           {/* grid-rows 0fr→1fr anima el alto real sin medirlo; inert saca lo plegado del tab. */}
@@ -52,7 +51,7 @@ export function HabitFold<T extends { h: Habit; state: { met: boolean } }>({
             inert={!open}
           >
             <div className="min-h-0 overflow-hidden">
-              <div className={cn(grid, "pt-5")}>{rest.map((i) => render(i, !open))}</div>
+              <div className={cn(grid, "pt-5")}>{rest.map(render)}</div>
             </div>
           </div>
 
