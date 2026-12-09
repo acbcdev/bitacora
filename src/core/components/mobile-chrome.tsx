@@ -9,7 +9,7 @@ import { SidebarTrigger } from "@/core/ui/sidebar"
 import { currentSection, switchLine, type Section } from "@/core/components/mobile-section"
 import { DailyBars } from "@/review/review-stats"
 
-// Chrome de mobile (md:hidden): barra pegada arriba + dock en la zona del pulgar. En desktop no existe.
+// Chrome de mobile (md:hidden): barra pegada arriba + tab bar pegada abajo, en la zona del pulgar. En desktop no existe.
 const TITLE: Record<Section, string> = {
   repaso: "Repaso",
   habitos: "Hábitos",
@@ -133,7 +133,8 @@ export function MobileBar({
 }
 
 const DOCK_ITEM =
-  "flex h-12 cursor-pointer items-center gap-2 rounded-pill px-3 text-sm font-medium text-muted-foreground transition-[color,background-color,scale] duration-150 ease-out active:scale-95"
+  "flex h-12 flex-1 cursor-pointer flex-col items-center justify-center gap-0.5 text-xs font-medium text-muted-foreground transition-[color,scale] duration-150 ease-out active:scale-95 [&_svg]:size-5 [&_svg]:stroke-[1.75]"
+const DOCK_ON = "text-foreground [&_svg]:stroke-[2.25]"
 
 export function MobileDock({
   scroller,
@@ -147,35 +148,33 @@ export function MobileDock({
   // Sin esto no hay ícono: en notebooks el Agente vive en la barra, junto a la pastilla de notas.
   onAgent?: () => void
 }) {
+  // Tab bar pegada al borde: ícono arriba, label abajo. El safe-area va como padding, no como hueco.
   return (
     <nav
       aria-label="Navegación"
-      className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-1/2 z-30 flex -translate-x-1/2 items-center gap-1 rounded-pill bg-hero/90 p-1 shadow-hero ring-1 ring-border backdrop-blur in-data-[editing]:hidden md:hidden"
+      className="fixed inset-x-0 bottom-0 z-30 flex border-t bg-background/85 pb-[env(safe-area-inset-bottom)] backdrop-blur in-data-[editing]:hidden md:hidden"
     >
       {/* El menú vive en el dock y no arriba-izq: es la esquina más lejos del pulgar. */}
-      <SidebarTrigger
-        className={cn(DOCK_ITEM, "size-12 justify-center px-0 [&_svg]:size-5")}
-        aria-label="Abrir menú"
-      >
-        <Menu />
+      <SidebarTrigger className={cn(DOCK_ITEM, "flex-none px-4")} aria-label="Abrir menú">
+        <Menu className="size-5" />
       </SidebarTrigger>
       <Link
         to="/"
         aria-current={home ? "page" : undefined}
         // Ya en Hoy: "Inicio" sube al tope en vez de no hacer nada.
         onClick={() => home && scroller.current?.scrollTo({ top: 0, behavior: "smooth" })}
-        className={cn(DOCK_ITEM, home && "bg-muted text-foreground")}
+        className={cn(DOCK_ITEM, home && DOCK_ON)}
       >
-        <House className="size-5" />
+        <House />
         Inicio
       </Link>
       <button type="button" onClick={onSearch} className={DOCK_ITEM}>
-        <Search className="size-5" />
+        <Search />
         Buscar
       </button>
       {onAgent && (
         <button type="button" onClick={onAgent} className={DOCK_ITEM}>
-          <Bot className="size-5" />
+          <Bot />
           Agente
         </button>
       )}

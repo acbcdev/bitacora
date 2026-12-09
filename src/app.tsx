@@ -323,7 +323,7 @@ function Shell({ user }: { user: AuthUser }) {
           )}
           <main
             ref={scroller}
-            className={`relative min-w-0 flex-1 overflow-y-auto ${collapsed && !focus ? "md:px-11" : ""} ${focus ? "" : "max-md:pb-24"}`}
+            className={`relative min-w-0 flex-1 overflow-y-auto ${collapsed && !focus ? "md:px-11" : ""} ${focus ? "" : "max-md:pb-[calc(4rem+env(safe-area-inset-bottom))]"}`}
           >
             {/* Mobile: MobileBar (sticky, en flujo: no pisa el h1 porque ocupa su propio alto) es el
               acceso al Sidebar. Desktop colapsado (offcanvas): el trigger de acá, fixed en la esquina
@@ -398,7 +398,7 @@ function Shell({ user }: { user: AuthUser }) {
           )}
           <Toaster
             theme={dark ? "dark" : "light"}
-            mobileOffset={{ bottom: "calc(88px + env(safe-area-inset-bottom))" }}
+            mobileOffset={{ bottom: "calc(64px + env(safe-area-inset-bottom))" }}
           />
         </SidebarProvider>
       </AgentUiContext.Provider>
