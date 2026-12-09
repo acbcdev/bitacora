@@ -571,9 +571,9 @@
 .tiptap-host .ProseMirror blockquote {
   @apply border-l-2 border-input pl-4 text-fg-secondary italic;
 }
-/* Callout: gris suave para los tres tipos — el tipo lo dice el ícono, no el color (ADR 0023). */
+/* Callout: píldora hero (dark) / muted (light), ícono en círculo — el tipo lo dice el ícono, no el color (ADR 0023). */
 .tiptap-host .ProseMirror .callout {
-  @apply flex gap-3 rounded-lg bg-muted px-4 py-3;
+  @apply flex items-center gap-3.5 rounded-xl bg-muted px-5.5 py-4.5 dark:bg-hero;
 }
 .tiptap-host .ProseMirror .callout [data-node-view-content-react] > :first-child {
   @apply pt-0;
@@ -582,7 +582,7 @@
   @apply pb-0;
 }
 .tiptap-host .ProseMirror .callout-icon {
-  @apply mt-1 h-fit cursor-pointer text-fg-secondary select-none disabled:cursor-default;
+  @apply grid size-8 shrink-0 cursor-pointer place-items-center rounded-full bg-track text-foreground select-none disabled:cursor-default;
 }
 /* Ecuación recién creada (latex vacío): KaTeX no dibuja nada, sin esto el nodo mide 0 y el
    popover no tiene a qué anclarse. */
