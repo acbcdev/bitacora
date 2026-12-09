@@ -335,6 +335,17 @@ test("callout vacío o en minúsculas no rompe el schema (block+)", () => {
   ])
 })
 
+// Variante Obsidian / lo que escribe la IA: texto en la misma línea del marcador.
+test("callout con texto en la línea del marcador", () => {
+  expect(markdownToDoc("> [!tip] Los *workers*\n> dos").content).toEqual([
+    {
+      type: "callout",
+      attrs: { kind: "tip" },
+      content: markdownToDoc("Los *workers*\ndos").content,
+    },
+  ])
+})
+
 // Desplegable (editor-blocks/01): export best-effort, summary en bold + cuerpo debajo. Sin
 // <details> ni round-trip: `> ` pegado sigue siendo cita.
 test("desplegable exporta summary en bold y el cuerpo debajo", () => {

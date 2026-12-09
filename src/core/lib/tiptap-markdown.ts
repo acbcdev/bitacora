@@ -244,7 +244,8 @@ const QUOTE_RE = /^>\s?/
 // callout.tsx para no arrastrar React/tiptap a los consumidores del markdown.
 export const CALLOUT_KINDS = ["note", "warning", "tip"] as const
 export type CalloutKind = (typeof CALLOUT_KINDS)[number]
-const CALLOUT_RE = new RegExp(`^\\[!(${CALLOUT_KINDS.join("|")})\\]\\s*$`, "i")
+// Texto tras el marcador (Obsidian, IA) = primera línea del cuerpo; GFM lo deja solo.
+const CALLOUT_RE = new RegExp(`^\\[!(${CALLOUT_KINDS.join("|")})\\][ \\t]*(.*)$`, "i")
 // Imagen en su propia línea: `![alt](src "w=320")`. El título `w=` es opcional.
 // Solo http(s), data:image y relativas: el markdown puede venir del modelo/pegado (sin `javascript:`).
 const SAFE_SRC_RE = /^(?:https?:|data:image\/|[^:]*$)/i
@@ -422,8 +423,9 @@ function parseBlocks(text: string): Node[] {
       const quoteLines: string[] = []
       while (i < lines.length && QUOTE_RE.test(lines[i]))
         quoteLines.push(lines[i++].replace(QUOTE_RE, ""))
-      const kind = quoteLines[0].match(CALLOUT_RE)?.[1]
-      const callout = kind ? parseBlocks(quoteLines.slice(1).join("\n")) : []
+      const [, kind, rest] = quoteLines[0].match(CALLOUT_RE) ?? []
+      const body = rest ? [rest, ...quoteLines.slice(1)] : quoteLines.slice(1)
+      const callout = kind ? parseBlocks(body.join("\n")) : []
       result.push(
         kind
           ? {
