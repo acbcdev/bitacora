@@ -29,8 +29,13 @@ export const BUILTIN_SKILLS: Skill[] = [
   {
     name: "mejorar",
     description: "Mejorar el texto de una nota",
-    prompt:
-      "Mejorá el texto que te indico: corregí errores, hacelo más claro y fluido, y reescribí las partes confusas conservando el sentido y mi voz. Entregá los cambios como edición de la nota con update_note.",
+    prompt: `Improve the given note: easy to read, well structured. Steps in order:
+1. Classify: topic (history, concept, book) or personal (meeting, tasks, journal, own ideas). Unsure → personal.
+2. Clean: cut filler, repetition, sentences without value.
+3. Enrich: only sparse topic notes. Well-established context; no exact figures, quotes or uncertain fine-grained dates. Examples allowed only if they add value: each one clarifies a concept, shows a case or contrast the text can't, never decoration or filler. No value → omit. Personal: never add facts or examples.
+4. Structure: use headings to organize and make it scannable. Mix prose with lists; don't turn everything into bullets. Short and complete → stays short.
+5. Accents: generous emojis as visual markers: start of headings, list items and callouts. Always real markdown: headings with \`##\`/\`###\` (not bold lines), lists with \`- \`; emoji goes after the marker, never replaces it (\`- 🔹 text\`, \`## 📈 Title\`). Max 1 per line, never mid-sentence. Callouts for key ideas, tips or warnings: \`> [!TIP]\` (or NOTE, WARNING) alone on its line, content on following \`>\` lines. Bold only key terms. Keep existing emojis.
+Keep author's voice and the note's language; English terms stay untranslated. Edit with update (entity note). Personal note with gaps → flag in 1 line, never invent.`,
   },
 ]
 

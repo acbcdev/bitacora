@@ -1,8 +1,66 @@
-import type { AgentTool } from "@/core/agent/tool"
+import type { AgentTool, WriteTool } from "@/core/agent/tool"
 import { habitsTools } from "@/habits/habits.tools"
 import { notebooksTools } from "@/notebooks/notebooks.tools"
 import { notesTools } from "@/notes/notes.tools"
 
 // Único lugar que conoce a los módulos de dominio: imports estáticos, sin registry global ni
 // side-effects de import. Un módulo nuevo = una línea acá.
-export const agentTools: AgentTool[] = [...notebooksTools, ...notesTools, ...habitsTools]
+const domain: AgentTool[] = [...notebooksTools, ...notesTools, ...habitsTools]
+
+const ENTITIES = ["notebook", "note", "habit"] as const
+type Schema = { properties: Record<string, unknown>; required?: string[] }
+
+// Al modelo le exponemos `create` / `update` + `entity` en vez de 6 tools casi idénticas. Las tools
+// de dominio `<acción>_<entity>` siguen siendo la fuente de verdad: de sus schemas salen los campos
+// válidos y los requeridos, y la fachada solo despacha. `risk` es fijo por acción (create = safe,
+// update = unsafe), así que el nivel de aprobación no necesita saber de args.
+// Campo ajeno o faltante = Error (el modelo lo lee como resultado de la tool y reintenta): nada se
+// propone ni se aplica a medias.
+function facade(action: "create" | "update", risk: "safe" | "unsafe", intro: string): WriteTool {
+  const byEntity = Object.fromEntries(
+    ENTITIES.map((e) => {
+      const t = domain.find((x) => x.name === `${action}_${e}`) as WriteTool
+      return [e, { tool: t, schema: t.schema as Schema }]
+    }),
+  )
+  const fieldsOf = (e: string) => Object.keys(byEntity[e].schema.properties)
+  return {
+    name: action,
+    description: `${intro} Campos por entity: ${ENTITIES.map((e) => `${e} (${fieldsOf(e).join(", ")})`).join("; ")}.`,
+    risk,
+    schema: {
+      type: "object",
+      properties: {
+        entity: { enum: ENTITIES },
+        ...Object.assign({}, ...ENTITIES.map((e) => byEntity[e].schema.properties)),
+      },
+      required: action === "update" ? ["entity", "id"] : ["entity"],
+      additionalProperties: false,
+    },
+    async plan({ entity, ...rest }, ctx) {
+      const hit = byEntity[entity as string]
+      if (!hit) throw new Error(`entity inválida «${entity}». Válidas: ${ENTITIES.join(", ")}`)
+      const valid = fieldsOf(entity as string)
+      const bad = Object.keys(rest).filter((k) => !valid.includes(k))
+      if (bad.length)
+        throw new Error(`${entity} no acepta: ${bad.join(", ")}. Válidos: ${valid.join(", ")}`)
+      const missing = (hit.schema.required ?? []).filter((k) => rest[k] === undefined)
+      if (missing.length) throw new Error(`${entity} requiere: ${missing.join(", ")}`)
+      return hit.tool.plan(rest, ctx)
+    },
+  }
+}
+
+export const agentTools: AgentTool[] = [
+  ...domain.filter((t) => !/^(create|update)_/.test(t.name)),
+  facade(
+    "create",
+    "safe",
+    "Propone crear un notebook, una nota o un hábito según `entity`. Devuelve su id: usalo para crear notas adentro.",
+  ),
+  facade(
+    "update",
+    "unsafe",
+    "Propone editar un notebook, nota o hábito según `entity`; solo se tocan los campos que pasás. En note, `content` REEMPLAZA el cuerpo entero (Markdown): leé la nota con read_note y devolvé el texto completo con tu cambio.",
+  ),
+]
