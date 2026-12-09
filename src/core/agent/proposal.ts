@@ -1,3 +1,4 @@
+import type { ModelMessage } from "ai"
 import type { Store } from "@/core/store/types"
 import type { Op } from "@/core/agent/tool"
 
@@ -22,4 +23,37 @@ export async function applyProposal(store: Store, proposal: Proposal): Promise<O
       })
   }
   return undo
+}
+
+// Lo que el modelo lee como resultado de una escritura. `PENDING` es el estado provisional (la
+// Propuesta espera al usuario); `settleProposal` lo reemplaza por el desenlace real, como un CLI:
+// el tool-result termina diciendo qué pasó de verdad, no qué se pidió.
+export const PENDING = "Propuesto (pendiente de aprobación del usuario, aún no aplicado): "
+const SETTLED = {
+  applied: "Aplicado: ",
+  discarded: "DESCARTADO por el usuario, NO se aplicó: ",
+}
+
+// Reescribe en el historial los tool-results `PENDING` de las Ops dadas. Una Op ↔ un resultado
+// (se empareja por label y se consume, así dos Ops iguales no pisan el mismo resultado).
+export function settleProposal(
+  messages: ModelMessage[],
+  ops: Op[],
+  outcome: keyof typeof SETTLED,
+): ModelMessage[] {
+  const left = ops.map((o) => o.label)
+  return messages.map((m) => {
+    if (m.role !== "tool") return m
+    return {
+      ...m,
+      content: m.content.map((p) => {
+        if (p.type !== "tool-result" || p.output.type !== "text") return p
+        const { value } = p.output
+        const i = left.findIndex((l) => value === PENDING + l)
+        if (i < 0) return p
+        const [label] = left.splice(i, 1)
+        return { ...p, output: { ...p.output, value: SETTLED[outcome] + label } }
+      }),
+    }
+  })
 }

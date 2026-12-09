@@ -41,6 +41,7 @@ export const habitsTools: AgentTool[] = [
           hoy: s?.today ?? 0,
           racha: s?.streak ?? 0,
           cumple: s?.met ? "si" : "no",
+          pendiente: view.pending().has(h.id) ? "si" : null,
         })
       })
       return [`Hábitos: ${lines.length}`, ...lines].join("\n")

@@ -808,11 +808,6 @@
   @apply text-lg;
 }
 
-/* Cambio de tema: sin nombres propios, todo viaja en el snapshot del root (ver toggleTheme). */
-.theme-switching * {
-  view-transition-name: none !important;
-}
-
 /* Habilidades inline (Acción AI): rango teñido mientras trabaja; el preview es un diff
    intercalado — cada bloque viejo tachado en rojo y su reemplazo debajo en verde. Mientras carga,
    los bloques usan el halo de Selección de bloque (.ProseMirror-selectednoderange). */

@@ -9,7 +9,7 @@ import { createModel, type ProviderConfig } from "@/core/agent/provider"
 import { userMessage, type Attachment } from "@/core/agent/attachments"
 import { matchSkill } from "@/core/agent/skills"
 import type { OpenContext } from "@/core/agent/prompt"
-import type { Proposal } from "@/core/agent/proposal"
+import { settleProposal, type Proposal } from "@/core/agent/proposal"
 import { createSession, type UndoResult } from "@/core/agent/session"
 import { runTurn, type TurnResult } from "@/core/agent/turn"
 import { useApprovalLevel } from "@/agent/approval-picker"
@@ -168,11 +168,21 @@ export function useAgentChat(provider: ProviderConfig, modelId: string) {
 
   const stop = () => abort.current?.abort()
 
+  // El modelo se entera del desenlace: el tool-result "pendiente" pasa a Aplicado/Descartado en el
+  // historial (sin mensaje nuevo ni turno extra: lo lee en el próximo mensaje del usuario).
+  function settle(outcome: "applied" | "discarded") {
+    if (!proposal) return
+    const next = settleProposal(messages, proposal.value.ops, outcome)
+    setMessages(next)
+    persist(chatId, next)
+  }
+
   // `edited` = la Propuesta con los cuerpos que el usuario tocó en la pestaña Cambios.
   async function approve(edited?: Proposal) {
     if (proposal?.status !== "pending") return
     try {
       await session.apply(edited ?? proposal.value)
+      settle("applied")
       patchTurn({ proposal: { ...proposal, status: "applied" }, blocked: null })
     } catch (e) {
       fail(e)
@@ -228,8 +238,9 @@ export function useAgentChat(provider: ProviderConfig, modelId: string) {
   }
 
   const discard = () => {
-    if (proposal?.status === "pending")
-      patchTurn({ proposal: { ...proposal, status: "discarded" } })
+    if (proposal?.status !== "pending") return
+    settle("discarded")
+    patchTurn({ proposal: { ...proposal, status: "discarded" } })
   }
 
   return {

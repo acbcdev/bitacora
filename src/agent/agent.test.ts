@@ -3,7 +3,7 @@ import { StreamedMock } from "@/agent/streamed-mock"
 import { MAX_STEPS, runTurn } from "@/core/agent/turn"
 import { localStore } from "@/core/store/local-store"
 import { docToMarkdown, markdownToDoc } from "@/core/lib/tiptap-markdown"
-import { applyProposal } from "@/core/agent/proposal"
+import { applyProposal, settleProposal } from "@/core/agent/proposal"
 import { diffLines } from "@/core/agent/diff"
 import { agentTools } from "@/agent/tools"
 import { readFile, resolveRef } from "@/agent/attachments"
@@ -135,7 +135,7 @@ test("tool inexistente o args inválidos vuelven al modelo, el turno no explota"
 test("las lecturas del turno ven el overlay y el Store no cambia hasta aprobar", async () => {
   const model = new StreamedMock({
     doGenerate: [
-      call("create_notebook", { name: "Física" }, "a"),
+      call("create", { entity: "notebook", name: "Física" }, "a"),
       call("get_overview", {}, "b"),
       say("Listo."),
     ],
@@ -157,12 +157,12 @@ test("crear notebook y notas adentro: aprobar escribe todo con los ids definitiv
   const model = new StreamedMock({
     doGenerate: async ({ prompt }) => {
       const n = prompt.filter((m) => m.role === "tool").length
-      if (n === 0) return call("create_notebook", { name: "Física" }, "a")
+      if (n === 0) return call("create", { entity: "notebook", name: "Física" }, "a")
       if (n === 1) {
         nbId = /id ([0-9a-f-]{36})/.exec(JSON.stringify(prompt))![1]
         return call(
-          "create_note",
-          { title: "Cinemática", content: "# v = d/t", notebook_id: nbId },
+          "create",
+          { entity: "note", title: "Cinemática", content: "# v = d/t", notebook_id: nbId },
           "b",
         )
       }
@@ -215,7 +215,7 @@ test("search_notes busca en el cuerpo con fragmento y pagina", async () => {
 test("descartar no deja rastro: sin aprobar el Store queda intacto", async () => {
   await store.save("notebooks", { name: "Viejo" })
   const model = new StreamedMock({
-    doGenerate: [call("create_notebook", { name: "Nuevo" }), say("ok")],
+    doGenerate: [call("create", { entity: "notebook", name: "Nuevo" }), say("ok")],
   })
   await runTurn({
     model,
@@ -243,7 +243,7 @@ test("update_note reemplaza el cuerpo y deja before para deshacer; log_habit_day
 
   const model = new StreamedMock({
     doGenerate: [
-      call("update_note", { id: nota.id, content: "uno\n\ntres" }, "a"),
+      call("update", { entity: "note", id: nota.id, content: "uno\n\ntres" }, "a"),
       call("log_habit_day", { habit_id: habit.id, day: "2026-01-02", amount: 4 }, "b"),
       say("ok"),
     ],
@@ -267,7 +267,7 @@ test("update_note reemplaza el cuerpo y deja before para deshacer; log_habit_day
 
 test("un turno sin escrituras no propone nada; un id inexistente vuelve al modelo", async () => {
   const model = new StreamedMock({
-    doGenerate: [call("update_habit", { id: "nope", name: "x" }), say("no existe")],
+    doGenerate: [call("update", { entity: "habit", id: "nope", name: "x" }), say("no existe")],
   })
   const turn = await runTurn({
     model,
@@ -277,6 +277,41 @@ test("un turno sin escrituras no propone nada; un id inexistente vuelve al model
   })
   expect(turn.proposal).toBeNull()
   expect(seen(model, 1)).toContain("nope")
+})
+
+test("create/update: campo ajeno a la entity o faltante vuelve como error y no propone nada", async () => {
+  const model = new StreamedMock({
+    doGenerate: [
+      call("create", { entity: "note", title: "x", status: "active" }, "a"),
+      call("create", { entity: "habit" }, "b"),
+      say("ok"),
+    ],
+  })
+  const turn = await runTurn({ model, store, tools: agentTools, messages: user("creá") })
+  expect(turn.proposal).toBeNull()
+  expect(seen(model, 1)).toContain("note no acepta: status")
+  expect(seen(model, 2)).toContain("habit requiere: name")
+})
+
+test("un borrador se lee marcado pendiente; settleProposal lo reescribe al desenlace real", async () => {
+  const model = new StreamedMock({
+    doGenerate: [
+      call("create", { entity: "habit", name: "Leer" }, "a"),
+      call("get_habits", {}, "b"),
+      say("ok"),
+    ],
+  })
+  const turn = await runTurn({ model, store, tools: agentTools, messages: user("creá") })
+  // El modelo ve su borrador en la lista, pero marcado.
+  expect(seen(model, 2)).toContain("pendiente=")
+  const ops = turn.proposal!.ops
+  const history = [...user("creá"), ...turn.messages]
+  const text = (h: typeof history) => JSON.stringify(h.filter((m) => m.role === "tool"))
+  expect(text(history)).toContain("Propuesto (pendiente")
+  expect(text(settleProposal(history, ops, "applied"))).toContain("Aplicado: Crear hábito")
+  const gone = text(settleProposal(history, ops, "discarded"))
+  expect(gone).toContain("DESCARTADO por el usuario, NO se aplicó")
+  expect(gone).not.toContain("Propuesto (pendiente")
 })
 
 test("diffLines: LCS por línea", () => {
@@ -399,7 +434,7 @@ test("el tope de pasos deja intacta la Propuesta parcial", async () => {
     doGenerate: async ({ prompt }) =>
       prompt.some((m) => m.role === "tool")
         ? call("get_overview", {}, crypto.randomUUID())
-        : call("create_notebook", { name: "Parcial" }, "w"),
+        : call("create", { entity: "notebook", name: "Parcial" }, "w"),
   })
   const turn = await runTurn({
     model,
@@ -416,7 +451,7 @@ test("Detener: abortar corta el turno y lo ya borrador queda como Propuesta norm
   let n = 0
   const model = new StreamedMock({
     doGenerate: async () => {
-      if (n++ === 0) return call("create_notebook", { name: "A medias" }, "w")
+      if (n++ === 0) return call("create", { entity: "notebook", name: "A medias" }, "w")
       ctl.abort()
       throw ctl.signal.reason
     },

@@ -92,6 +92,7 @@ function applyToSnapshot(snap: Snapshot, op: Op): Snapshot {
 export function createDrafts(store: Store): Drafts {
   const ops: Op[] = []
   const view: AgentView = {
+    pending: () => new Set(ops.flatMap((o) => (o.after as { id?: string }).id ?? [])),
     async snapshot() {
       return ops.reduce(applyToSnapshot, await store.snapshot())
     },

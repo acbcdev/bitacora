@@ -13,8 +13,8 @@ import type { Store } from "@/core/store/types"
 import { buildSystemPrompt, type OpenContext } from "@/core/agent/prompt"
 import type { AgentTool, Op, ToolContext } from "@/core/agent/tool"
 import { createDrafts } from "@/core/agent/drafts"
-import { applyProposal, type Proposal } from "@/core/agent/proposal"
-import { autoApplies, type ApprovalLevel } from "@/core/agent/approval"
+import { applyProposal, PENDING, type Proposal } from "@/core/agent/proposal"
+import type { ApprovalLevel } from "@/core/agent/approval"
 import { contextParts, type ContextParts } from "@/core/agent/context"
 
 // Tope fijo de pasos (LLM ↔ tools) por turno.
@@ -152,14 +152,14 @@ export async function runTurn(input: TurnInput): Promise<TurnResult> {
     if (t.risk === "read") return t.run(a, ctx)
     // Escribir = proponer: la Op entra a los Borradores y las lecturas siguientes la ven.
     const op = await t.plan(a, ctx)
-    if (autoApplies(input.approval ?? "ask", t.risk)) {
+    if (input.approval === "skip") {
       const inv = await applyProposal(input.store, { ops: [op] })
       applied.push(op)
       inverse = [...inv, ...inverse] // orden inverso al de aplicación, como applyProposal
       return `Aplicado: ${op.label}`
     }
     drafts.add(op)
-    return `Propuesto (pendiente de aprobación del usuario, aún no aplicado): ${op.label}`
+    return PENDING + op.label
   }
 
   // Lo completado hasta ahora, para devolverlo parcial si el usuario detiene el turno.

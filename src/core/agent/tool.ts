@@ -6,6 +6,9 @@ import type { Snapshot, Writable, WriteInput } from "@/core/store/types"
 export type AgentView = {
   snapshot(): Promise<Snapshot>
   note(id: string): Promise<Note>
+  // Ids tocados por Ops aún sin aprobar: las lecturas los marcan `pendiente="si"` para que el
+  // modelo no confunda un borrador con algo ya guardado.
+  pending(): ReadonlySet<string>
 }
 
 export type ToolContext = { view: AgentView; now: Date }

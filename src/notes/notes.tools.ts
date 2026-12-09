@@ -10,10 +10,15 @@ const DEFAULT_LIMIT = 50
 // Si hace falta más, un `store.notes(ids)` en bulk.
 const BODY_SCAN = 300
 
-const ref = (n: NoteRef, fragmento?: string) =>
+const ref = (n: NoteRef, pending: ReadonlySet<string>, fragmento?: string) =>
   asData(
     "nota",
-    { id: n.id, titulo: n.title || "(sin título)", notebook_id: n.notebook_id },
+    {
+      id: n.id,
+      titulo: n.title || "(sin título)",
+      notebook_id: n.notebook_id,
+      pendiente: pending.has(n.id) ? "si" : null,
+    },
     fragmento,
   )
 
@@ -60,7 +65,9 @@ export const notesTools: AgentTool[] = [
     async run(args, { view }) {
       const snap = await view.snapshot()
       const id = args.notebook_id as string | undefined
-      return page("Notas", id ? notebookNotes(snap, id) : noteRefs(snap), args, (n) => ref(n))
+      return page("Notas", id ? notebookNotes(snap, id) : noteRefs(snap), args, (n) =>
+        ref(n, view.pending()),
+      )
     },
   },
   {
@@ -81,6 +88,7 @@ export const notesTools: AgentTool[] = [
           id: note.id,
           titulo: note.title || "(sin título)",
           notebook_id: note.notebook_id,
+          pendiente: view.pending().has(note.id) ? "si" : null,
         },
         docToMarkdown(note.content),
       )
@@ -120,7 +128,7 @@ export const notesTools: AgentTool[] = [
         rest.length > BODY_SCAN
           ? `\n(cuerpo escaneado en ${BODY_SCAN} de ${rest.length} notas: pasá notebook_id para acotar)`
           : ""
-      return page("Coincidencias", hits, args, (n) => ref(n, frag.get(n.id))) + cut
+      return page("Coincidencias", hits, args, (n) => ref(n, view.pending(), frag.get(n.id))) + cut
     },
   },
   {

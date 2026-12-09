@@ -9,8 +9,7 @@ import { createSession } from "@/core/agent/session"
 import type { Op } from "@/core/agent/tool"
 import { agentTools } from "@/agent/tools"
 
-// Niveles de aprobación en el seam del núcleo: cada nivel con una mezcla safe (create_notebook)
-// + unsafe (update_note).
+// Niveles de aprobación en el seam del núcleo: cada nivel con una mezcla create_notebook + update_note.
 
 const store = localStore()
 beforeEach(() => localStorage.clear())
@@ -54,8 +53,8 @@ async function mixedTurn(approval: ApprovalLevel) {
   })
   const model = new StreamedMock({
     doGenerate: [
-      call("create_notebook", { name: "Nuevo" }, "a"),
-      call("update_note", { id: nota.id, content: "dos" }, "b"),
+      call("create", { entity: "notebook", name: "Nuevo" }, "a"),
+      call("update", { entity: "note", id: nota.id, content: "dos" }, "b"),
       say("ok"),
     ],
   })
@@ -85,15 +84,6 @@ test("ask: nada se aplica, todo queda como Borrador", async () => {
   expect(await body()).toBe("uno")
 })
 
-test("review: lo safe se aplica solo, lo unsafe queda como Borrador", async () => {
-  const { turn, inverses, model, body, notebooks } = await mixedTurn("review")
-  expect(await notebooks()).toHaveLength(1)
-  expect(seen(model, 1)).toContain("Aplicado")
-  expect(turn.proposal?.ops.map((o) => o.entity)).toEqual(["notes"])
-  expect(await body()).toBe("uno")
-  expect(inverses).toEqual([[]]) // una creación no tiene inversa (sin delete)
-})
-
 test("skip: todo directo, sin Propuesta; la inversa llega a onApplied y deshace", async () => {
   const { turn, inverses, body, notebooks } = await mixedTurn("skip")
   expect(turn.proposal).toBeNull()
@@ -106,7 +96,7 @@ test("skip: todo directo, sin Propuesta; la inversa llega a onApplied y deshace"
 
 test("sin approval explícito el default es ask", async () => {
   const model = new StreamedMock({
-    doGenerate: [call("create_notebook", { name: "X" }, "a"), say("ok")],
+    doGenerate: [call("create", { entity: "notebook", name: "X" }, "a"), say("ok")],
   })
   const turn = await runTurn({
     model,
@@ -120,7 +110,7 @@ test("sin approval explícito el default es ask", async () => {
 test("lo auto-aplicado se ve en las lecturas siguientes del mismo turno", async () => {
   const model = new StreamedMock({
     doGenerate: [
-      call("create_notebook", { name: "Física" }, "a"),
+      call("create", { entity: "notebook", name: "Física" }, "a"),
       call("get_overview", {}, "b"),
       say("ok"),
     ],
@@ -130,7 +120,7 @@ test("lo auto-aplicado se ve en las lecturas siguientes del mismo turno", async 
     store,
     tools: agentTools,
     messages: [{ role: "user", content: "x" }],
-    approval: "review",
+    approval: "skip",
   })
   expect(seen(model, 2)).toContain("Física")
 })
@@ -143,8 +133,8 @@ test("seam undo: el turno auto-aplicado entra a la pila como una entrada y undo 
   })
   const model = new StreamedMock({
     doGenerate: [
-      call("update_note", { id: nota.id, content: "dos" }, "a"),
-      call("update_note", { id: nota.id, content: "tres" }, "b"),
+      call("update", { entity: "note", id: nota.id, content: "dos" }, "a"),
+      call("update", { entity: "note", id: nota.id, content: "tres" }, "b"),
       say("ok"),
     ],
   })
@@ -172,7 +162,7 @@ test("seam undo: el turno auto-aplicado entra a la pila como una entrada y undo 
 
 test("seam undo: turno de solo creaciones cuenta como aplicado pero no se deshace", async () => {
   const model = new StreamedMock({
-    doGenerate: [call("create_notebook", { name: "X" }, "a"), say("ok")],
+    doGenerate: [call("create", { entity: "notebook", name: "X" }, "a"), say("ok")],
   })
   const session = createSession(store)
   await runTurn({
@@ -197,7 +187,7 @@ test("seam undo: abortar tras una escritura auto-aplicada igual llama onApplied 
   let n = 0
   const model = new StreamedMock({
     doGenerate: async () => {
-      if (n++ === 0) return call("update_note", { id: nota.id, content: "dos" }, "a")
+      if (n++ === 0) return call("update", { entity: "note", id: nota.id, content: "dos" }, "a")
       ctl.abort()
       throw ctl.signal.reason
     },
