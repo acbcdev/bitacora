@@ -1,3 +1,4 @@
+import { glob, rm } from "node:fs/promises"
 import path from "node:path"
 import { defineConfig } from "vitest/config"
 import react from "@vitejs/plugin-react"
@@ -11,6 +12,7 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       registerType: "autoUpdate",
+      workbox: { sourcemap: false },
       manifest: {
         name: "Bitácora",
         short_name: "Bitácora",
@@ -28,10 +30,25 @@ export default defineConfig({
     }),
     // Lee SENTRY_ORG / SENTRY_PROJECT / SENTRY_AUTH_TOKEN del env (Vercel) o de
     // `.env.sentry-build-plugin` (local, gitignored). Sin token no sube nada.
-    // El repo es público: los .map se quedan en dist.
     sentryVitePlugin({ telemetry: false }),
+    {
+      name: "remove-deploy-sourcemaps",
+      apply: "build",
+      writeBundle: {
+        order: "post",
+        sequential: true,
+        async handler({ dir }) {
+          // Sentry ya terminó de subir los mapas. Nunca se publican con la app,
+          // aunque el build no tenga credenciales para subirlos.
+          if (!dir) return
+          for await (const map of glob("**/*.map", { cwd: dir })) {
+            await rm(path.join(dir, map))
+          }
+        },
+      },
+    },
   ],
-  build: { sourcemap: true },
+  build: { sourcemap: "hidden" },
   resolve: {
     alias: { "@": path.resolve(__dirname, "./src") },
   },

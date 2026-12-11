@@ -23,3 +23,10 @@ jobs:
           VITE_SENTRY_DSN: "https://x@o0.ingest.us.sentry.io/0"
           VITE_SUPABASE_URL: "https://x.supabase.co"
           VITE_SUPABASE_PUBLISHABLE_KEY: "x"
+      - name: Check that source maps are not published
+        run: |
+          maps=$(find dist -name '*.map' -print)
+          if [ -n "$maps" ]; then
+            printf 'Source maps in the deployment output:\n%s\n' "$maps" >&2
+            exit 1
+          fi
