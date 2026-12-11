@@ -1,6 +1,7 @@
-import type { Store } from "@/core/store/types"
+import type { Snapshot, Store } from "@/core/store/types"
 import { applyProposal, type Proposal } from "@/core/agent/proposal"
-import type { Op } from "@/core/agent/tool"
+import { mapConcurrent } from "@/core/lib/map-concurrent"
+import { opTargetKey, type Op } from "@/core/agent/tool"
 
 // Estado de la sesión del Agente: la pila LIFO ÚNICA de turnos aplicados (en memoria; recargar la
 // pierde). Solo el último turno se puede deshacer, reaplicando su `before` por el mismo camino
@@ -32,18 +33,21 @@ export type Session = {
 function expectedRows(ops: Op[]) {
   const rows = new Map<string, Op>()
   for (const op of ops) {
-    const a = op.after as Record<string, unknown>
-    const key = op.entity === "habit_log" ? `${a.habit_id}|${a.day}` : `${op.entity}|${a.id}`
+    const key = opTargetKey(op)
     const prev = rows.get(key)
     rows.set(key, prev ? { ...op, after: { ...prev.after, ...op.after } } : op)
   }
   return [...rows.values()]
 }
 
-async function currentRow(store: Store, op: Op): Promise<Record<string, unknown> | undefined> {
+async function currentRow(
+  store: Store,
+  snapshot: () => Promise<Snapshot>,
+  op: Op,
+): Promise<Record<string, unknown> | undefined> {
   const a = op.after as Record<string, unknown>
   if (op.entity === "notes") return store.note(a.id as string).catch(() => undefined) as never
-  const snap = await store.snapshot()
+  const snap = await snapshot()
   if (op.entity === "notebooks") return snap.notebooks.find((r) => r.id === a.id)
   if (op.entity === "habits") return snap.habits.find((r) => r.id === a.id)
   if (op.entity === "habit_log")
@@ -52,15 +56,18 @@ async function currentRow(store: Store, op: Op): Promise<Record<string, unknown>
 }
 
 async function changedSince(store: Store, ops: Op[]): Promise<string[]> {
-  const changed: string[] = []
-  for (const op of expectedRows(ops)) {
-    const row = await currentRow(store, op)
-    const same =
-      row &&
+  const rows = expectedRows(ops)
+  let snapshot: Promise<Snapshot> | undefined
+  const loadSnapshot = () => (snapshot ??= store.snapshot())
+  // Las lecturas son independientes; el resultado conserva el orden de las Ops.
+  const matches = await mapConcurrent(rows, 8, async (op) => {
+    const row = await currentRow(store, loadSnapshot, op)
+    return (
+      row !== undefined &&
       Object.entries(op.after).every(([k, v]) => JSON.stringify(row[k]) === JSON.stringify(v))
-    if (!same) changed.push(op.label)
-  }
-  return changed
+    )
+  })
+  return rows.filter((_, i) => !matches[i]).map((op) => op.label)
 }
 
 export function createSession(store: Store): Session {

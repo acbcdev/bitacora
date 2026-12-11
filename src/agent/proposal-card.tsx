@@ -6,9 +6,10 @@ import { Tabs, TabsList, TabsTrigger } from "@/core/ui/tabs"
 import { cn } from "@/core/lib/utils"
 import { useIsMobile } from "@/core/lib/hooks/use-mobile"
 import { ChatMarkdown } from "@/agent/chat-markdown"
+import { keyedItems } from "@/core/lib/keyed-items"
 import { diffLines } from "@/core/agent/diff"
 import type { Proposal } from "@/core/agent/proposal"
-import type { Op } from "@/core/agent/tool"
+import { opTargetKey, type Op } from "@/core/agent/tool"
 import { docToMarkdown } from "@/core/lib/tiptap-markdown"
 import type { TiptapDoc } from "@/core/types/database"
 
@@ -24,23 +25,24 @@ const isEdit = (op: Op) => hasContent(op) && op.before !== null
 function DiffView({ before, after }: { before: string; after: string }) {
   return (
     <pre className="rounded-md border font-mono text-xs whitespace-pre-wrap">
-      {diffLines(before, after)
-        .filter((l) => l.type !== "same" || l.text)
-        .map((l, i) => (
-          <span
-            key={i}
-            className={cn(
-              "flex gap-2 px-2",
-              l.type === "add" && "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300",
-              l.type === "del" && "bg-destructive/15 text-destructive",
-            )}
-          >
-            <span className="w-2 shrink-0 select-none">
-              {l.type === "add" ? "+" : l.type === "del" ? "-" : ""}
-            </span>
-            <span className="min-h-[1lh] min-w-0 break-words">{l.text}</span>
+      {keyedItems(
+        diffLines(before, after).filter((l) => l.type !== "same" || l.text),
+        (l) => JSON.stringify([l.type, l.text]),
+      ).map(({ key, item: l }) => (
+        <span
+          key={key}
+          className={cn(
+            "flex gap-2 px-2",
+            l.type === "add" && "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300",
+            l.type === "del" && "bg-destructive/15 text-destructive",
+          )}
+        >
+          <span className="w-2 shrink-0 select-none">
+            {l.type === "add" ? "+" : l.type === "del" ? "-" : ""}
           </span>
-        ))}
+          <span className="min-h-[1lh] min-w-0 break-words">{l.text}</span>
+        </span>
+      ))}
     </pre>
   )
 }
@@ -121,7 +123,8 @@ export function ProposalCard({
     // Mobile no tiene teclado físico: sin atajo, solo el botón.
     { enabled: pending && !isMobile },
   )
-  const firstEdit = proposal.ops.findIndex(isEdit)
+  const ops = keyedItems(proposal.ops, opTargetKey)
+  const firstEdit = ops.find(({ item }) => isEdit(item))?.key
   return (
     <Tabs
       value={view}
@@ -129,13 +132,13 @@ export function ProposalCard({
       aria-label="Propuesta"
       className="flex flex-col gap-4 rounded-xl bg-card p-4"
     >
-      {proposal.ops.map((op, i) => (
+      {ops.map(({ key, item: op }) => (
         <OpView
-          key={i}
+          key={key}
           op={op}
           view={view}
           tabs={
-            i === firstEdit && (
+            key === firstEdit && (
               <TabsList variant="line" className="-mt-1 -mr-2 shrink-0">
                 <TabsTrigger value="diff">Diff</TabsTrigger>
                 <TabsTrigger value="nota">Nota</TabsTrigger>
