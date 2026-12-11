@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState } from "react"
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react"
 import { Navigate, Route, Routes, useLocation, useMatch, useNavigate } from "react-router-dom"
 import { useHotkeys } from "react-hotkeys-hook"
 import {
@@ -38,7 +38,7 @@ import { NoteSkeleton } from "@/core/components/skeletons"
 import { ErrorBoundary } from "@/core/components/error-boundary"
 import { Review } from "@/review/review"
 import { HabitsDialog } from "@/habits/habits-dialog"
-import { AgentUiContext, useDialogState } from "@/agent/agent-ui"
+import { AgentUiContext, useDialogState, type AgentUi } from "@/agent/agent-ui"
 import type { Picked } from "@/agent/attachments"
 import { AgentHost, AgentSidebar, ChatRoute } from "@/agent/agent-sidebar"
 import { returnTo } from "@/login/return-to"
@@ -93,8 +93,128 @@ function Shell({ user }: { user: AuthUser }) {
   const navigate = useNavigate()
   const { pathname } = useLocation()
   const { data: notebooks = [], isLoading: notebooksLoading } = useNotebooks()
-  const { data: notes = [] } = useAllNoteRefs()
   const pinnedIds = usePinnedNotebookIds()
+  const { inChat, notebookId, noteOpen } = useShellRoute()
+
+  // Un solo modal a la vez. El Agente NO entra: es un panel persistente que convive con los modales
+  // (⌘K o Ajustes con el panel abierto no lo cierran).
+  const [overlay, setOverlay] = useState<Overlay>(null)
+  const toggleOverlay = (o: NonNullable<Overlay>) => setOverlay((cur) => (cur === o ? null : o))
+  const { agentUi, toggleAgent } = useShellAgent(setOverlay)
+  const { open: agentOpen, setOpen: setAgentOpen } = agentUi
+  const scroller = useRef<HTMLElement>(null)
+  const [collapsed, setCollapsed] = useSidebarCollapsed()
+  const [dark, toggleTheme] = useTheme()
+
+  // Un módulo, un seam: URL ?focus=1, Fullscreen API y Esc viven adentro. Shell sólo lee `focus`
+  // y reparte enter()/exit() a las pantallas.
+  const { focus, enter, exit } = useFocusMode()
+
+  useShellHotkeys(toggleOverlay, toggleAgent)
+
+  // G luego 1..9 salta a un notebook del sidebar, en el mismo orden que se ve ahí.
+  const { pinned, active, recent } = sidebarNotebookGroups(notebooks, pinnedIds)
+  const jumps = notebookJumps([...pinned, ...active, ...recent])
+  const paletteActions = usePaletteActions({
+    notebooks,
+    jumps,
+    notebookId,
+    noteOpen,
+    collapsed,
+    dark,
+    agentOpen,
+    setOverlay,
+    toggleTheme,
+    enter,
+    toggleAgent,
+    setCollapsed,
+  })
+  const showAgentSidebar = !focus && !notebookId && !inChat
+  const collapsedDesktop = collapsed && !focus
+
+  return (
+    // Un solo TooltipProvider para toda la app: los tooltips del sidebar y los de los botones de
+    // icono de las pantallas cuelgan de acá.
+    <TooltipProvider>
+      <AgentUiContext.Provider value={agentUi}>
+        <SidebarProvider
+          open={!collapsed}
+          onOpenChange={(open) => setCollapsed(!open)}
+          className="h-dvh min-h-0 overflow-hidden"
+          style={
+            {
+              "--sidebar-width": "clamp(13.5rem, 18vw, 260px)",
+              "--sidebar-width-icon": "56px",
+            } as React.CSSProperties
+          }
+        >
+          {!focus && (
+            <Sidebar
+              notebooks={notebooks}
+              loading={notebooksLoading || forceLoading()}
+              email={user.email}
+              onLogout={() => store.auth.signOut()}
+              onSettings={() => setOverlay("settings")}
+              onSearch={() => setOverlay("palette")}
+            />
+          )}
+          <main
+            ref={scroller}
+            className={`relative min-w-0 flex-1 overflow-y-auto ${collapsedDesktop ? "md:px-11" : ""} ${focus ? "" : "max-md:pb-[calc(4rem+env(safe-area-inset-bottom))]"}`}
+          >
+            {/* Mobile: MobileBar (sticky, en flujo: no pisa el h1 porque ocupa su propio alto) es el
+              acceso al Sidebar. Desktop colapsado (offcanvas): el trigger de acá, fixed en la esquina
+              (el contenido está centrado con max-w, así que no empuja la pantalla al colapsar). */}
+            {/* Logo en reposo, panel en hover/focus (estilo ChatGPT). */}
+            {!focus && (
+              <MobileBar
+                scroller={scroller}
+                home={pathname === "/"}
+                onHabits={() => setOverlay("habits-list")}
+                onNewHabit={() => setOverlay("habits-new")}
+                onNewNotebook={() => navigate("/?new=1")}
+              />
+            )}
+            <SidebarTrigger
+              className={`group/trigger mt-4 ml-4 md:fixed md:top-4 md:left-4 md:z-10 md:m-0 ${focus ? "" : "max-md:hidden"} ${collapsedDesktop ? "" : "md:hidden"}`}
+            >
+              <Logo className="size-6 text-foreground group-hover/trigger:hidden group-focus-visible/trigger:hidden" />
+              <PanelLeft className="hidden size-5 group-hover/trigger:block group-focus-visible/trigger:block" />
+            </SidebarTrigger>
+            <ShellRoutes pathname={pathname} focus={focus} onExitFocus={exit} />
+          </main>
+
+          {/* En notebooks el Agente es una pestaña del sidebar del índice (ver Notebook). */}
+          {showAgentSidebar && <AgentSidebar />}
+
+          {!focus && (
+            <MobileDock
+              scroller={scroller}
+              home={pathname === "/"}
+              onSearch={() => setOverlay("palette")}
+              onAgent={notebookId ? undefined : () => setAgentOpen(true)}
+            />
+          )}
+          <AgentHost />
+          {jumps.map(([n, c]) => (
+            <NotebookHotkey key={n} n={n} id={c.id} />
+          ))}
+          <ShellOverlay
+            overlay={overlay}
+            onClose={() => setOverlay(null)}
+            paletteActions={paletteActions}
+          />
+          <Toaster
+            theme={dark ? "dark" : "light"}
+            mobileOffset={{ bottom: "calc(64px + env(safe-area-inset-bottom))" }}
+          />
+        </SidebarProvider>
+      </AgentUiContext.Provider>
+    </TooltipProvider>
+  )
+}
+
+function useShellRoute() {
   // "Nueva nota" en la palette solo dentro de un notebook: ⌘N es del browser (ADR 0024).
   const notebookId = useMatch("/notebook/:id/*")?.params.id
   // Focus mode sólo existe con una nota abierta: en el home escondía el chrome sin salida.
@@ -102,12 +222,10 @@ function Shell({ user }: { user: AuthUser }) {
   const inNote = useMatch("/notebook/:id/:noteId")
   const inStandaloneNote = useMatch("/note/:id")
   const noteOpen = !!(inNote || inStandaloneNote)
-  const createNote = useCreateNote()
+  return { inChat, notebookId, noteOpen }
+}
 
-  // Un solo modal a la vez. El Agente NO entra: es un panel persistente que convive con los modales
-  // (⌘K o Ajustes con el panel abierto no lo cierran).
-  const [overlay, setOverlay] = useState<Overlay>(null)
-  const toggleOverlay = (o: NonNullable<Overlay>) => setOverlay((cur) => (cur === o ? null : o))
+function useShellAgent(setOverlay: React.Dispatch<React.SetStateAction<Overlay>>) {
   const [agentOpen, setAgentOpen] = useState(false)
   const [pending, setPending] = useState<Picked[]>([])
   const {
@@ -118,18 +236,50 @@ function Shell({ user }: { user: AuthUser }) {
     setDialogNote,
     setDialogUi,
   } = useDialogState()
-  const scroller = useRef<HTMLElement>(null)
-  const [collapsed, setCollapsed] = useSidebarCollapsed()
-  const [dark, toggleTheme] = useTheme()
+  const agentUi = useMemo<AgentUi>(
+    () => ({
+      open: agentOpen,
+      setOpen: setAgentOpen,
+      openSettings: () => setOverlay("settings"),
+      pending,
+      clearPending: () => setPending([]),
+      dialogNote,
+      setDialogNote,
+      ask: (p) => {
+        setPending((l) => [...l, p])
+        // ponytail: en dialog el sidebar se cierra (el panel único se muda al dialog); al cerrar
+        // el dialog no se reabre solo — ⌘. lo recupera.
+        if (dialogHost) {
+          setAgentOpen(false)
+          setDialogUi({ min: false })
+        } else setAgentOpen(true)
+      },
+      setDialogHost,
+      dialogHost,
+      dialogUi,
+      setDialogUi,
+    }),
+    [
+      setOverlay,
+      agentOpen,
+      pending,
+      dialogNote,
+      setDialogNote,
+      dialogHost,
+      setDialogHost,
+      dialogUi,
+      setDialogUi,
+    ],
+  )
+  return { agentUi, toggleAgent: () => setAgentOpen((open) => !open) }
+}
 
-  // Un módulo, un seam: URL ?focus=1, Fullscreen API y Esc viven adentro. Shell sólo lee `focus`
-  // y reparte enter()/exit() a las pantallas.
-  const { focus, enter, exit } = useFocusMode()
-
-  function toggleSidebar() {
-    setCollapsed((c) => !c)
-  }
-
+function useShellHotkeys(
+  toggleOverlay: (overlay: NonNullable<Overlay>) => void,
+  toggleAgent: () => void,
+) {
+  const navigate = useNavigate()
+  const { pathname } = useLocation()
   // Teclado global: ⌘K, ? y la secuencia G+H / G+C. Space/←/→ son de cada pantalla.
   // ⌘K funciona incluso dentro de inputs/contenteditable, el resto no (default de la lib).
   useHotkeys("mod+k", () => toggleOverlay("palette"), {
@@ -144,7 +294,7 @@ function Shell({ user }: { user: AuthUser }) {
     preventDefault: true,
   })
   // ⌘. abre/cierra el Agente (también dentro del editor).
-  useHotkeys("mod+period", () => setAgentOpen((o) => !o), {
+  useHotkeys("mod+period", toggleAgent, {
     enableOnFormTags: true,
     enableOnContentEditable: true,
     preventDefault: true,
@@ -161,13 +311,67 @@ function Shell({ user }: { user: AuthUser }) {
     enableOnContentEditable: true,
     preventDefault: true,
   })
+}
 
-  // G luego 1..9 salta a un notebook del sidebar, en el mismo orden que se ve ahí.
-  const { pinned, active, recent } = sidebarNotebookGroups(notebooks, pinnedIds)
-  const jumps = notebookJumps([...pinned, ...active, ...recent])
+function ShellOverlay({
+  overlay,
+  onClose,
+  paletteActions,
+}: {
+  overlay: Overlay
+  onClose: () => void
+  paletteActions: () => Action[]
+}) {
+  return (
+    <>
+      {overlay === "palette" && <CommandPalette onClose={onClose} actions={paletteActions()} />}
+      {overlay === "cheat" && <Cheatsheet onClose={onClose} />}
+      {overlay === "settings" && (
+        <Suspense fallback={null}>
+          <Settings onClose={onClose} />
+        </Suspense>
+      )}
+      {(overlay === "habits-list" || overlay === "habits-new") && (
+        <HabitsDialog startNew={overlay === "habits-new"} onClose={onClose} />
+      )}
+    </>
+  )
+}
 
+type PaletteContext = {
+  notebooks: NonNullable<ReturnType<typeof useNotebooks>["data"]>
+  jumps: ReturnType<typeof notebookJumps>
+  notebookId?: string
+  noteOpen: boolean
+  collapsed: boolean
+  dark: boolean
+  agentOpen: boolean
+  setOverlay: (overlay: Overlay) => void
+  toggleTheme: () => void
+  enter: () => void
+  toggleAgent: () => void
+  setCollapsed: React.Dispatch<React.SetStateAction<boolean>>
+}
+
+function usePaletteActions({
+  notebooks,
+  jumps,
+  notebookId,
+  noteOpen,
+  collapsed,
+  dark,
+  agentOpen,
+  setOverlay,
+  toggleTheme,
+  enter,
+  toggleAgent,
+  setCollapsed,
+}: PaletteContext) {
+  const navigate = useNavigate()
+  const createNote = useCreateNote()
+  const { data: notes = [] } = useAllNoteRefs()
   // Se arma sólo cuando la palette abre — mapear ~1.500 notas en cada render no tiene sentido.
-  function actions(): Action[] {
+  return (): Action[] => {
     const notebookName = new Map(notebooks.map((c) => [c.id, c.name]))
     const jumpKey = new Map(jumps.map(([n, c]) => [c.id, `G ${n}`]))
     return [
@@ -222,7 +426,7 @@ function Shell({ user }: { user: AuthUser }) {
         group: "Vista",
         label: collapsed ? "Expandir sidebar" : "Colapsar sidebar",
         icon: <PanelLeft />,
-        run: toggleSidebar,
+        run: () => setCollapsed((c) => !c),
       },
       {
         group: "Vista",
@@ -246,7 +450,7 @@ function Shell({ user }: { user: AuthUser }) {
         label: agentOpen ? "Cerrar Agente" : "Abrir Agente",
         kbd: mod("."),
         icon: <Bot />,
-        run: () => setAgentOpen((o) => !o),
+        run: toggleAgent,
       },
       {
         group: "Vista",
@@ -270,144 +474,49 @@ function Shell({ user }: { user: AuthUser }) {
       },
     ]
   }
-
-  return (
-    // Un solo TooltipProvider para toda la app: los tooltips del sidebar y los de los botones de
-    // icono de las pantallas cuelgan de acá.
-    <TooltipProvider>
-      <AgentUiContext.Provider
-        value={{
-          open: agentOpen,
-          setOpen: setAgentOpen,
-          openSettings: () => setOverlay("settings"),
-          pending,
-          clearPending: () => setPending([]),
-          dialogNote,
-          setDialogNote,
-          ask: (p) => {
-            setPending((l) => [...l, p])
-            // ponytail: en dialog el sidebar se cierra (el panel único se muda al dialog); al cerrar
-            // el dialog no se reabre solo — ⌘. lo recupera.
-            if (dialogHost) {
-              setAgentOpen(false)
-              setDialogUi({ min: false })
-            } else setAgentOpen(true)
-          },
-          setDialogHost,
-          dialogHost,
-          dialogUi,
-          setDialogUi,
-        }}
-      >
-        <SidebarProvider
-          open={!collapsed}
-          onOpenChange={(open) => setCollapsed(!open)}
-          className="h-dvh min-h-0 overflow-hidden"
-          style={
-            {
-              "--sidebar-width": "clamp(13.5rem, 18vw, 260px)",
-              "--sidebar-width-icon": "56px",
-            } as React.CSSProperties
-          }
-        >
-          {!focus && (
-            <Sidebar
-              notebooks={notebooks}
-              loading={notebooksLoading || forceLoading()}
-              email={user.email}
-              onLogout={() => store.auth.signOut()}
-              onSettings={() => setOverlay("settings")}
-              onSearch={() => setOverlay("palette")}
-            />
-          )}
-          <main
-            ref={scroller}
-            className={`relative min-w-0 flex-1 overflow-y-auto ${collapsed && !focus ? "md:px-11" : ""} ${focus ? "" : "max-md:pb-[calc(4rem+env(safe-area-inset-bottom))]"}`}
-          >
-            {/* Mobile: MobileBar (sticky, en flujo: no pisa el h1 porque ocupa su propio alto) es el
-              acceso al Sidebar. Desktop colapsado (offcanvas): el trigger de acá, fixed en la esquina
-              (el contenido está centrado con max-w, así que no empuja la pantalla al colapsar). */}
-            {/* Logo en reposo, panel en hover/focus (estilo ChatGPT). */}
-            {!focus && (
-              <MobileBar
-                scroller={scroller}
-                home={pathname === "/"}
-                onHabits={() => setOverlay("habits-list")}
-                onNewHabit={() => setOverlay("habits-new")}
-                onNewNotebook={() => navigate("/?new=1")}
-              />
-            )}
-            <SidebarTrigger
-              className={`group/trigger mt-4 ml-4 md:fixed md:top-4 md:left-4 md:z-10 md:m-0 ${focus ? "" : "max-md:hidden"} ${collapsed && !focus ? "" : "md:hidden"}`}
-            >
-              <Logo className="size-6 text-foreground group-hover/trigger:hidden group-focus-visible/trigger:hidden" />
-              <PanelLeft className="hidden size-5 group-hover/trigger:block group-focus-visible/trigger:block" />
-            </SidebarTrigger>
-            {/* ErrorBoundary por sección: un crash en Review/Notebook/Note no mata el sidebar.
-              key con sólo los 2 primeros segmentos resetea al navegar a otra pantalla o notebook,
-              pero NO al cambiar de nota dentro del notebook (/notebook/:id/:noteId) — con pathname
-              completo el Notebook entero (lista de notas incluida) se remontaba en cada J/K. */}
-            <ErrorBoundary key={pathname.split("/").slice(1, 3).join("/")}>
-              <Suspense fallback={<NoteSkeleton />}>
-                <Routes>
-                  <Route path="/" element={<Review />} />
-                  <Route
-                    path="/notebook/:id"
-                    element={<Notebook focus={focus} onToggleFocus={exit} />}
-                  />
-                  <Route
-                    path="/notebook/:id/:noteId"
-                    element={<Notebook focus={focus} onToggleFocus={exit} />}
-                  />
-                  {/* Solo para notas sin notebook (note.notebook_id null) — con notebook, la ruta principal
-                  es /notebook/:id/:noteId de arriba. */}
-                  <Route path="/note/:id" element={<Note focus={focus} onToggleFocus={exit} />} />
-                  <Route path="/chat/:id" element={<ChatRoute />} />
-                </Routes>
-              </Suspense>
-            </ErrorBoundary>
-          </main>
-
-          {/* En notebooks el Agente es una pestaña del sidebar del índice (ver Notebook). */}
-          {!focus && !notebookId && !inChat && <AgentSidebar />}
-
-          {!focus && (
-            <MobileDock
-              scroller={scroller}
-              home={pathname === "/"}
-              onSearch={() => setOverlay("palette")}
-              onAgent={notebookId ? undefined : () => setAgentOpen(true)}
-            />
-          )}
-          <AgentHost />
-          {jumps.map(([n, c]) => (
-            <NotebookHotkey key={n} n={n} id={c.id} />
-          ))}
-          {overlay === "palette" && (
-            <CommandPalette onClose={() => setOverlay(null)} actions={actions()} />
-          )}
-          {overlay === "cheat" && <Cheatsheet onClose={() => setOverlay(null)} />}
-          {overlay === "settings" && (
-            <Suspense fallback={null}>
-              <Settings onClose={() => setOverlay(null)} />
-            </Suspense>
-          )}
-          {(overlay === "habits-list" || overlay === "habits-new") && (
-            <HabitsDialog startNew={overlay === "habits-new"} onClose={() => setOverlay(null)} />
-          )}
-          <Toaster
-            theme={dark ? "dark" : "light"}
-            mobileOffset={{ bottom: "calc(64px + env(safe-area-inset-bottom))" }}
-          />
-        </SidebarProvider>
-      </AgentUiContext.Provider>
-    </TooltipProvider>
-  )
 }
 
 // Un componente (= un hook) por dígito, no un solo useHotkeys con los 9: la lib comparte el
 // buffer de secuencia entre todos los atajos de una misma llamada, así que "g>1","g>2",... se
 // pisan entre sí y sólo llega a disparar el primero.
+function ShellRoutes({
+  pathname,
+  focus,
+  onExitFocus,
+}: {
+  pathname: string
+  focus: boolean
+  onExitFocus: () => void
+}) {
+  return (
+    <>
+      {/* ErrorBoundary por sección: un crash en Review/Notebook/Note no mata el sidebar.
+      key con sólo los 2 primeros segmentos resetea al navegar a otra pantalla o notebook,
+      pero NO al cambiar de nota dentro del notebook (/notebook/:id/:noteId) — con pathname
+      completo el Notebook entero (lista de notas incluida) se remontaba en cada J/K. */}
+      <ErrorBoundary key={pathname.split("/").slice(1, 3).join("/")}>
+        <Suspense fallback={<NoteSkeleton />}>
+          <Routes>
+            <Route path="/" element={<Review />} />
+            <Route
+              path="/notebook/:id"
+              element={<Notebook focus={focus} onToggleFocus={onExitFocus} />}
+            />
+            <Route
+              path="/notebook/:id/:noteId"
+              element={<Notebook focus={focus} onToggleFocus={onExitFocus} />}
+            />
+            {/* Solo para notas sin notebook (note.notebook_id null) — con notebook, la ruta principal
+          es /notebook/:id/:noteId de arriba. */}
+            <Route path="/note/:id" element={<Note focus={focus} onToggleFocus={onExitFocus} />} />
+            <Route path="/chat/:id" element={<ChatRoute />} />
+          </Routes>
+        </Suspense>
+      </ErrorBoundary>
+    </>
+  )
+}
+
 function NotebookHotkey({ n, id }: { n: number; id: string }) {
   const navigate = useNavigate()
   useHotkeys(`g>${n}`, () => navigate(`/notebook/${id}`), {
