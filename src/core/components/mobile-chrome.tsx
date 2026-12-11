@@ -1,7 +1,6 @@
-import { useEffect, useEffectEvent, useRef, useState, type RefObject } from "react"
+import { useEffect, useRef, useState, type RefObject } from "react"
 import { Link } from "react-router-dom"
 import { Bot, House, LayoutList, Menu, Plus, Search } from "lucide-react"
-import { useEventListener } from "@/core/lib/hooks/use-event-listener"
 import { cn } from "@/core/lib/utils"
 import { useSnapshot } from "@/core/lib/snapshot"
 import { dailyCompliance } from "@/core/store/derive"
@@ -20,35 +19,41 @@ const TITLE: Record<Section, string> = {
 function useSection(
   scroller: RefObject<HTMLElement | null>,
   bar: RefObject<HTMLElement | null>,
-  on: boolean,
+  home: boolean,
 ) {
-  const [section, setSection] = useState<Section>("repaso")
-  const [stuck, setStuck] = useState(false)
-  const calc = useEffectEvent(() => {
-    const main = scroller.current
-    if (!main) return
-    const heads = [...main.querySelectorAll<HTMLElement>("[data-section]")].map((e) => ({
-      section: e.dataset.section as Section,
-      top: e.getBoundingClientRect().top,
-    }))
-    const barBottom = bar.current?.getBoundingClientRect().bottom ?? 0
-    setSection(currentSection(heads, switchLine(barBottom, main.getBoundingClientRect().bottom)))
-    setStuck(main.scrollTop > 4)
+  const [position, setPosition] = useState<{ section: Section; stuck: boolean }>({
+    section: "repaso",
+    stuck: false,
   })
   useEffect(() => {
     const main = scroller.current
-    if (!main || !on) {
-      setSection("repaso")
-      return
+    if (!main) return
+    const calc = () => {
+      let section: Section = "repaso"
+      if (home) {
+        const heads = [...main.querySelectorAll<HTMLElement>("[data-section]")].map((e) => ({
+          section: e.dataset.section as Section,
+          top: e.getBoundingClientRect().top,
+        }))
+        const barBottom = bar.current?.getBoundingClientRect().bottom ?? 0
+        section = currentSection(heads, switchLine(barBottom, main.getBoundingClientRect().bottom))
+      }
+      const stuck = main.scrollTop > 4
+      setPosition((prev) =>
+        prev.section === section && prev.stuck === stuck ? prev : { section, stuck },
+      )
     }
     calc()
-    // El contenido carga async y cambia de alto: recalcular cuando cambia.
-    const ro = new ResizeObserver(() => calc())
-    for (const c of main.children) ro.observe(c)
-    return () => ro.disconnect()
-  }, [scroller, on])
-  useEventListener(scroller, "scroll", () => calc(), { passive: true, enabled: on })
-  return { section, stuck }
+    // En Hoy, el contenido carga async y cambia de alto: recalcular la sección visible.
+    const ro = new ResizeObserver(calc)
+    if (home) for (const child of main.children) ro.observe(child)
+    main.addEventListener("scroll", calc, { passive: true })
+    return () => {
+      main.removeEventListener("scroll", calc)
+      ro.disconnect()
+    }
+  }, [scroller, bar, home])
+  return position
 }
 
 const BTN =
