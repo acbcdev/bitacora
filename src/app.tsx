@@ -41,6 +41,7 @@ import { HabitsDialog } from "@/habits/habits-dialog"
 import { AgentUiContext, useDialogState } from "@/agent/agent-ui"
 import type { Picked } from "@/agent/attach-menu"
 import { AgentHost, AgentSidebar, ChatRoute } from "@/agent/agent-sidebar"
+import { returnTo } from "@/login/return-to"
 
 // Code splitting por ruta: tiptap/lowlight (el grueso del bundle) solo baja al abrir un notebook/nota.
 // Review es la home → eager. Named exports → el .then adapta a { default }.
@@ -81,9 +82,7 @@ export function App() {
     )
   }
   if (onLogin) {
-    const next = new URLSearchParams(search).get("next") ?? "/"
-    // Sólo rutas internas: "//evil.com" o "https://…" no son destinos válidos.
-    return <Navigate to={next.startsWith("/") && !next.startsWith("//") ? next : "/"} replace />
+    return <Navigate to={returnTo(search)} replace />
   }
   return <Shell user={user} />
 }
