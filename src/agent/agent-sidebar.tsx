@@ -28,9 +28,12 @@ host.className = "flex min-h-0 flex-1 flex-col"
 export function AgentHost() {
   const { open, dialogHost } = useAgentUi()
   const inChat = useMatch("/chat/:id")
-  const opened = useRef(false)
-  if (open || inChat || dialogHost) opened.current = true
-  if (!opened.current) return null
+  const visible = open || inChat !== null || dialogHost
+  const [opened, setOpened] = useState(visible)
+  useEffect(() => {
+    if (visible) setOpened(true)
+  }, [visible])
+  if (!opened && !visible) return null
   return createPortal(
     <Suspense fallback={null}>
       <AgentPanel />
