@@ -1,4 +1,5 @@
 import * as React from "react"
+import { keyedItems } from "@/core/lib/keyed-items"
 import { createHighlighterCore, type GrammarState, type HighlighterCore } from "shiki/core"
 import { createJavaScriptRegexEngine } from "shiki/engine/javascript"
 
@@ -91,9 +92,9 @@ export async function loadHighlighter(language: string) {
 
       return {
         lines: tokens.map((line) =>
-          line.map((token, index) => (
+          keyedItems(line, (token) => token.content).map(({ key, item: token }) => (
             <span
-              key={index}
+              key={key}
               style={token.htmlStyle as React.CSSProperties}
               className="text-(--shiki-light) dark:text-(--shiki-dark)"
             >

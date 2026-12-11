@@ -58,8 +58,8 @@ function ChatCode({ code, language }: { code: string; language: string }) {
         </CodeBlockActions>
       </CodeBlockHeader>
       <CodeBlockContent wrap={wrap} lineNumbers>
-        {lines.map((line, i) => (
-          <CodeBlockLine key={i}>{line}</CodeBlockLine>
+        {lines.map(({ key, item }) => (
+          <CodeBlockLine key={key}>{item}</CodeBlockLine>
         ))}
       </CodeBlockContent>
     </CodeBlock>

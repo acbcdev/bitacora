@@ -1,5 +1,6 @@
 import * as React from "react"
 
+import { keyedItems } from "@/core/lib/keyed-items"
 import { loadHighlighter } from "@/core/lib/highlighter"
 
 export function useHighlightedCode(value: string, language: string) {
@@ -63,10 +64,10 @@ export function useHighlightedCode(value: string, language: string) {
   const tail = code.slice(end)
 
   return React.useMemo(() => {
-    if (!highlighter) {
-      return code.split("\n")
-    }
+    const source = keyedItems(code.split("\n"), (line) => line)
+    if (!highlighter) return source
 
-    return [...next.lines, highlighter.highlight(tail, next.state).lines[0]]
+    const highlighted = [...next.lines, highlighter.highlight(tail, next.state).lines[0]]
+    return source.map(({ key, item }, i) => ({ key, item: highlighted[i] ?? item }))
   }, [code, highlighter, next, tail])
 }

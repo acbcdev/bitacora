@@ -1,5 +1,6 @@
 import * as React from "react"
 import { cva, type VariantProps } from "class-variance-authority"
+import { keyedItems } from "@/core/lib/keyed-items"
 import { cn } from "@/core/lib/utils"
 
 import { CheckIcon, CopyIcon } from "lucide-react"
@@ -157,10 +158,9 @@ function CodeBlockContent({
         className="grid min-h-lh min-w-max content-start in-data-numbered:grid-cols-[auto_1fr] in-data-wrap:min-w-0"
       >
         {lineNumbers && typeof children === "string"
-          ? children
-              .replace(/\n$/, "")
-              .split("\n")
-              .map((line, index) => <CodeBlockLine key={index}>{line}</CodeBlockLine>)
+          ? keyedItems(children.replace(/\n$/, "").split("\n"), (line) => line).map(
+              ({ key, item }) => <CodeBlockLine key={key}>{item}</CodeBlockLine>,
+            )
           : children}
       </code>
     </pre>
