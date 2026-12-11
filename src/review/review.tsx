@@ -30,15 +30,7 @@ const NoteDialog = lazy(() =>
   import("@/review/note-dialog").then((m) => ({ default: m.NoteDialog })),
 )
 
-export function Review() {
-  const { isLoading } = useReviewQueue()
-  const session = useReviewSession()
-  const { data: notebooks = [] } = useNotebooks()
-  const { data: stats = EMPTY_READ_STATS } = useSnapshot((s) => readStats(s))
-  const { data: days = [] } = useSnapshot((s) => dailyCompliance(s))
-  const { data: goal } = useSnapshot((s) => readGoal(s))
-  const navigate = useNavigate()
-  const [dialogOpen, setDialogOpen] = useState(false)
+function useReviewCard(session: ReturnType<typeof useReviewSession>) {
   const item = session.item
   // El snapshot trae las notas sin `content`: el documento de la que se está mirando se pide
   // aparte, y sólo de esa (más la siguiente, que prefetchea la sesión). El dialog sólo usa la nota
@@ -66,21 +58,13 @@ export function Review() {
     noteCard?.isFirst !== lastCard?.isFirst
   )
     setLastCard(noteCard)
-  const cardNote = noteCard?.note
-  const marked = session.marked
-  const notebook = notebooks.find((c) => c.id === (cardNote ?? item)?.notebook_id)
-  const readToday = stats?.today ?? 0
-  const streak = goal?.streak ?? 0
-  const reads = session.reads
-  const readChip = goal && <ReadChip streak={streak} readToday={readToday} goal={goal.target} />
-  // Dos hotkeys "enter" prendidos a la vez disparan los dos: los hotkeys de la pantalla se apagan
-  // juntos cuando hay dialog abierto (ver comentario en cada uso).
-  // ←/→/Enter los comparten la cola y la lista de notebooks embebida: los tiene la sección con
-  // más px visibles. intersectionRect ya viene recortado por el scroll de <main>.
+  return { openNote, noteCard }
+}
+
+function useReviewSectionFocus(loading: boolean) {
   const cardRef = useRef<HTMLDivElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
   const [listFocused, setListFocused] = useState(false)
-  const loading = isLoading || forceLoading()
   useEffect(() => {
     const card = cardRef.current
     const list = listRef.current
@@ -98,6 +82,33 @@ export function Review() {
     io.observe(list)
     return () => io.disconnect()
   }, [loading])
+  return { cardRef, listRef, listFocused }
+}
+
+export function Review() {
+  const { isLoading } = useReviewQueue()
+  const session = useReviewSession()
+  const { data: notebooks = [] } = useNotebooks()
+  const { data: stats = EMPTY_READ_STATS } = useSnapshot((s) => readStats(s))
+  const { data: days = [] } = useSnapshot((s) => dailyCompliance(s))
+  const { data: goal } = useSnapshot((s) => readGoal(s))
+  const navigate = useNavigate()
+  const [dialogOpen, setDialogOpen] = useState(false)
+  const item = session.item
+  const { openNote, noteCard } = useReviewCard(session)
+  const cardNote = noteCard?.note
+  const marked = session.marked
+  const notebook = notebooks.find((c) => c.id === (cardNote ?? item)?.notebook_id)
+  const readToday = stats?.today ?? 0
+  const streak = goal?.streak ?? 0
+  const reads = session.reads
+  const readChip = goal && <ReadChip streak={streak} readToday={readToday} goal={goal.target} />
+  // Dos hotkeys "enter" prendidos a la vez disparan los dos: los hotkeys de la pantalla se apagan
+  // juntos cuando hay dialog abierto (ver comentario en cada uso).
+  // ←/→/Enter los comparten la cola y la lista de notebooks embebida: los tiene la sección con
+  // más px visibles. intersectionRect ya viene recortado por el scroll de <main>.
+  const loading = isLoading || forceLoading()
+  const { cardRef, listRef, listFocused } = useReviewSectionFocus(loading)
   const keysEnabled = !dialogOpen && !listFocused
 
   // Cada ítem nuevo arranca sin la nota abierta.
