@@ -50,10 +50,12 @@ function keyNote(p: ProviderConfig) {
 }
 
 function blank(kind: ProviderKind): ProviderConfig {
+  const info = KINDS.find((k) => k.kind === kind)
+  if (!info) throw new Error(`Tipo de proveedor desconocido: ${kind}`)
   return {
     id: crypto.randomUUID(),
     kind,
-    name: KINDS.find((k) => k.kind === kind)!.name,
+    name: info.name,
     apiKey: "",
     baseUrl: kind === "openai-compatible" ? "" : undefined,
     models: kind === "anthropic" ? [{ id: DEFAULT_ANTHROPIC_MODEL, visible: true }] : [],
@@ -164,11 +166,31 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
   )
 }
 
+type ConnectionResult = "testing" | { ok: boolean; text: string } | null
+
+function ConnectionStatus({ result }: { result: ConnectionResult }) {
+  if (!result) return <span className="text-muted-foreground">Sin probar</span>
+  if (result === "testing")
+    return (
+      <span role="status" className="text-muted-foreground">
+        Probando…
+      </span>
+    )
+  return (
+    <p
+      role={result.ok ? "status" : "alert"}
+      className={cn("break-words", result.ok ? "text-signal" : "text-destructive")}
+    >
+      {result.text}
+    </p>
+  )
+}
+
 function ProviderForm({ initial, onDone }: { initial: ProviderConfig; onDone: () => void }) {
   const { settings } = useAgentSettings()
   const [draft, setDraft] = useState(initial)
   // Un solo estado de conexión: null (sin probar) → "testing" → resultado. No hay testing+resultado a la vez.
-  const [conn, setConn] = useState<"testing" | { ok: boolean; text: string } | null>(null)
+  const [conn, setConn] = useState<ConnectionResult>(null)
   const testing = conn === "testing"
   const compat = draft.kind === "openai-compatible"
   const patch = (p: Partial<ProviderConfig>) => setDraft((d) => ({ ...d, ...p }))
@@ -268,18 +290,7 @@ function ProviderForm({ initial, onDone }: { initial: ProviderConfig; onDone: ()
           </Row>
           <div className="flex items-center justify-between gap-3 py-2">
             <div className="min-w-0 text-sm">
-              {testing ? (
-                <span className="text-muted-foreground">Probando…</span>
-              ) : conn ? (
-                <p
-                  role={conn.ok ? "status" : "alert"}
-                  className={cn("break-words", conn.ok ? "text-signal" : "text-destructive")}
-                >
-                  {conn.text}
-                </p>
-              ) : (
-                <span className="text-muted-foreground">Sin probar</span>
-              )}
+              <ConnectionStatus result={conn} />
             </div>
             <Button
               type="button"

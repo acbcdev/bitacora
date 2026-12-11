@@ -12,6 +12,11 @@ async function getJson(f: typeof fetch, url: string, init?: RequestInit) {
   return res.json()
 }
 
+// Cada respuesta trae una lista distinta y corta; no hace falta indexarla para dos búsquedas.
+function ollamaCaps(capabilities: unknown[]): Caps {
+  return { tools: capabilities.includes("tools"), vision: capabilities.includes("vision") }
+}
+
 // Ollama: POST /api/show por modelo → `capabilities: ["completion", "tools", "vision", ...]`.
 async function ollama(base: string, ids: string[], f: typeof fetch) {
   const out: Record<string, Caps> = {}
@@ -22,11 +27,7 @@ async function ollama(base: string, ids: string[], f: typeof fetch) {
           method: "POST",
           body: JSON.stringify({ model: id }),
         })
-        if (Array.isArray(capabilities))
-          out[id] = {
-            tools: capabilities.includes("tools"),
-            vision: capabilities.includes("vision"),
-          }
+        if (Array.isArray(capabilities)) out[id] = ollamaCaps(capabilities)
       } catch {
         // desconocido
       }

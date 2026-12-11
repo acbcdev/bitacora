@@ -28,7 +28,7 @@ const ICONS: Record<string, [Svg, Svg?]> = {
   vercel: [Vercel, VercelDark],
 }
 
-export function providerIconKey(p: Pick<ProviderConfig, "kind" | "preset">) {
+function providerIconKey(p: Pick<ProviderConfig, "kind" | "preset">) {
   return p.kind === "openai-compatible" ? (p.preset ?? "") : p.kind
 }
 

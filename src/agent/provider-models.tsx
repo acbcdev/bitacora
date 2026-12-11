@@ -94,6 +94,96 @@ function CapToggle({
   )
 }
 
+function ModelRow({ model: m, onToggle }: { model: ModelEntry; onToggle: () => void }) {
+  const details = meta(m.info)
+  return (
+    <label className="flex cursor-pointer items-center gap-3 rounded-md px-2 py-2 transition-colors duration-150 hover:bg-foreground/4 has-focus-visible:bg-foreground/6">
+      <input data-row type="checkbox" className="sr-only" checked={m.visible} onChange={onToggle} />
+      <Box state={m.visible ? "on" : "off"} />
+      <span className="min-w-0 flex-1">
+        <span
+          className={cn("block font-mono text-sm break-all", !m.visible && "text-muted-foreground")}
+        >
+          {m.id}
+        </span>
+        {details && (
+          <span className="block text-xs text-muted-foreground tabular-nums">{details}</span>
+        )}
+      </span>
+      <Caps caps={m.caps} />
+    </label>
+  )
+}
+
+function ModelSelectionSummary({
+  shown,
+  filters,
+  canFilter,
+  onSelectAll,
+  onToggleActive,
+  onClear,
+}: {
+  shown: ModelEntry[]
+  filters: Filters
+  canFilter: boolean
+  onSelectAll: (visible: boolean) => void
+  onToggleActive: () => void
+  onClear: () => void
+}) {
+  const { onlyActive, tools, vision, recent } = filters
+  const filtering = [onlyActive, tools, vision, recent].some(Boolean)
+  const shownOn = shown.filter((m) => m.visible).length
+  const head: BoxState = shownOn === 0 ? "off" : shownOn === shown.length ? "on" : "mixed"
+  return (
+    <div className="flex items-center gap-3 px-2 text-xs text-muted-foreground">
+      <label
+        className={cn(
+          "flex items-center rounded-sm has-focus-visible:ring-2 has-focus-visible:ring-ring/50",
+          shown.length ? "cursor-pointer" : "pointer-events-none opacity-40",
+        )}
+      >
+        <input
+          type="checkbox"
+          className="sr-only"
+          aria-label="Seleccionar los modelos que se ven"
+          checked={head === "on"}
+          disabled={shown.length === 0}
+          ref={(input) => {
+            if (input) input.indeterminate = head === "mixed"
+          }}
+          onChange={() => onSelectAll(head !== "on")}
+        />
+        <Box state={head} />
+      </label>
+      <span>
+        {shown.length} {shown.length === 1 ? "modelo" : "modelos"} ·{" "}
+        {canFilter ? (
+          <button
+            type="button"
+            aria-pressed={onlyActive}
+            onClick={onToggleActive}
+            className={cn(
+              "cursor-pointer rounded-sm underline-offset-4 transition-colors hover:text-foreground",
+              onlyActive ? "text-foreground underline" : "hover:underline",
+            )}
+          >
+            {shownOn} {shownOn === 1 ? "activo" : "activos"}
+          </button>
+        ) : (
+          `${shownOn} ${shownOn === 1 ? "activo" : "activos"}`
+        )}
+      </span>
+      <span className="flex-1" />
+      {filtering && (
+        <Button type="button" size="xs" variant="ghost" onClick={onClear}>
+          Limpiar
+        </Button>
+      )}
+      <span className="w-12" aria-hidden />
+    </div>
+  )
+}
+
 // Lista única de modelos. El buscador también da de alta: sin coincidencias, Enter agrega el id
 // tipeado; con coincidencias, la fila "Agregar … a mano" se clickea (Enter solo no crea ids a
 // medias mientras buscás). Los filtros de capacidad solo existen si algún modelo las reporta.
@@ -105,20 +195,16 @@ export function ProviderModels({
   onChange: (models: ModelEntry[]) => void
 }) {
   const [filters, setFilters] = useState<Filters>(NO_FILTERS)
-  const { q, onlyActive, tools, vision, recent } = filters
+  const { q, tools, vision, recent } = filters
   const toggleFlag = (k: Exclude<keyof Filters, "q">) => setFilters((f) => ({ ...f, [k]: !f[k] }))
   const list = useRef<HTMLDivElement>(null)
   const search = useRef<HTMLInputElement>(null)
 
   const needle = q.trim().toLowerCase()
   const shown = filterModels(models, filters, Date.now())
-  const shownOn = shown.filter((m) => m.visible).length
-  const head: BoxState = shownOn === 0 ? "off" : shownOn === shown.length ? "on" : "mixed"
   const createRow = needle !== "" && !models.some((m) => m.id === q.trim())
   const hasCaps = models.some((m) => m.caps?.tools || m.caps?.vision)
   const hasDates = models.some((m) => m.info?.created)
-  const canFilter = models.length > FILTER_FROM
-  const filtering = [onlyActive, tools, vision, recent].some(Boolean)
 
   const setMany = (ids: Set<string>, visible: boolean) =>
     onChange(models.map((m) => (ids.has(m.id) ? { ...m, visible } : m)))
@@ -186,53 +272,14 @@ export function ProviderModels({
       </div>
 
       {models.length > 0 && (
-        <div className="flex items-center gap-3 px-2 text-xs text-muted-foreground">
-          <label
-            className={cn(
-              "flex items-center",
-              shown.length ? "cursor-pointer" : "pointer-events-none opacity-40",
-            )}
-          >
-            <input
-              type="checkbox"
-              className="sr-only"
-              aria-label="Seleccionar los modelos que se ven"
-              checked={head === "on"}
-              onChange={() => setMany(new Set(shown.map((m) => m.id)), head !== "on")}
-            />
-            <Box state={head} />
-          </label>
-          <span>
-            {shown.length} {shown.length === 1 ? "modelo" : "modelos"} ·{" "}
-            {canFilter ? (
-              <button
-                type="button"
-                aria-pressed={onlyActive}
-                onClick={() => toggleFlag("onlyActive")}
-                className={cn(
-                  "cursor-pointer rounded-sm underline-offset-4 transition-colors hover:text-foreground",
-                  onlyActive ? "text-foreground underline" : "hover:underline",
-                )}
-              >
-                {shownOn} {shownOn === 1 ? "activo" : "activos"}
-              </button>
-            ) : (
-              `${shownOn} ${shownOn === 1 ? "activo" : "activos"}`
-            )}
-          </span>
-          <span className="flex-1" />
-          {filtering && (
-            <Button
-              type="button"
-              size="xs"
-              variant="ghost"
-              onClick={() => setFilters((f) => ({ ...NO_FILTERS, q: f.q }))}
-            >
-              Limpiar
-            </Button>
-          )}
-          <span className="w-12" aria-hidden />
-        </div>
+        <ModelSelectionSummary
+          shown={shown}
+          filters={filters}
+          canFilter={models.length > FILTER_FROM}
+          onSelectAll={(visible) => setMany(new Set(shown.map((m) => m.id)), visible)}
+          onToggleActive={() => toggleFlag("onlyActive")}
+          onClear={() => setFilters((f) => ({ ...NO_FILTERS, q: f.q }))}
+        />
       )}
 
       {/* El scrollbar vive en el margen derecho, no encima de las celdas de capacidades. */}
@@ -253,35 +300,7 @@ export function ProviderModels({
             </button>
           )}
           {shown.map((m) => (
-            <label
-              key={m.id}
-              className="flex cursor-pointer items-center gap-3 rounded-md px-2 py-2 transition-colors duration-150 hover:bg-foreground/4 has-focus-visible:bg-foreground/6"
-            >
-              <input
-                data-row
-                type="checkbox"
-                className="sr-only"
-                checked={m.visible}
-                onChange={() => toggle(m.id)}
-              />
-              <Box state={m.visible ? "on" : "off"} />
-              <span className="min-w-0 flex-1">
-                <span
-                  className={cn(
-                    "block font-mono text-sm break-all",
-                    !m.visible && "text-muted-foreground",
-                  )}
-                >
-                  {m.id}
-                </span>
-                {meta(m.info) && (
-                  <span className="block text-xs text-muted-foreground tabular-nums">
-                    {meta(m.info)}
-                  </span>
-                )}
-              </span>
-              <Caps caps={m.caps} />
-            </label>
+            <ModelRow key={m.id} model={m} onToggle={() => toggle(m.id)} />
           ))}
           {shown.length === 0 && !createRow && (
             <p className="px-2 py-3 text-sm text-muted-foreground">
