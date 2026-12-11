@@ -5,6 +5,7 @@ import { cva, type VariantProps } from "class-variance-authority"
 import { Slot } from "radix-ui"
 
 import { useIsMobile } from "@/core/lib/hooks/use-mobile"
+import { useEventListener } from "@/core/lib/hooks/use-event-listener"
 import { cn } from "@/core/lib/utils"
 import { Button } from "@/core/ui/button"
 import { Input } from "@/core/ui/input"
@@ -88,10 +89,10 @@ function SidebarProvider({
     return isMobile ? setOpenMobile((prev) => !prev) : setOpen((prev) => !prev)
   }, [isMobile, setOpen, setOpenMobile])
 
-  // Adds a keyboard shortcut to toggle the sidebar.
-  React.useEffect(() => {
-    if (!shortcut) return
-    const handleKeyDown = (event: KeyboardEvent) => {
+  useEventListener(
+    window,
+    "keydown",
+    (event) => {
       // e.code, no e.key: en Mac ⌥B da e.key "∫".
       if (
         event.code === SIDEBAR_KEYBOARD_SHORTCUT &&
@@ -101,11 +102,9 @@ function SidebarProvider({
         event.preventDefault()
         toggleSidebar()
       }
-    }
-
-    window.addEventListener("keydown", handleKeyDown)
-    return () => window.removeEventListener("keydown", handleKeyDown)
-  }, [toggleSidebar, alt, shortcut])
+    },
+    { enabled: shortcut },
+  )
 
   // We add a state so that we can do data-state="expanded" or "collapsed".
   // This makes it easier to style the sidebar with Tailwind classes.
