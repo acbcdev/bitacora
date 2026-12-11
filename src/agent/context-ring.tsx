@@ -74,6 +74,79 @@ function Row({ k, v, strong }: { k: string; v: string; strong?: boolean }) {
   )
 }
 
+function SessionUsage({ meter, price }: { meter: Meter | null; price?: [number, number] }) {
+  return (
+    <>
+      {(meter || price) && <div className="my-3 h-px bg-border" />}
+      <div className="flex flex-col gap-1.5">
+        {meter && (
+          <>
+            <Row k="Sesión · entrada" v={fmt(meter.session.input)} />
+            <Row k="Sesión · salida" v={fmt(meter.session.output)} />
+            {price && <Row k="Costo de la sesión" v={usd(cost(meter.session, price))} strong />}
+            {price && <Row k="Último turno" v={usd(cost(meter.last, price))} />}
+          </>
+        )}
+        {price && price[0] + price[1] > 0 && (
+          <Row k="Precio por 1M" v={`$${+price[0].toFixed(2)} / $${+price[1].toFixed(2)}`} />
+        )}
+      </div>
+    </>
+  )
+}
+
+function ContextBreakdown({
+  meter,
+  size,
+  price,
+  ollama,
+}: {
+  meter: Meter | null
+  size?: number
+  price?: [number, number]
+  ollama: boolean
+}) {
+  const context = meter?.context ?? 0
+  return (
+    <>
+      <div className="mt-1 font-mono text-muted-foreground tabular-nums">
+        {meter
+          ? `${fmt(context)}${size ? ` / ${fmt(size)} tokens` : " tokens · ventana desconocida"}`
+          : size
+            ? `Ventana de ${fmt(size)} tokens`
+            : "Ventana desconocida"}
+      </div>
+      {!meter && (
+        <p className="mt-2 text-muted-foreground">Se mide al enviar el próximo mensaje.</p>
+      )}
+      {/* Pasarse no tira error: el proveedor descarta el inicio del chat en silencio. */}
+      {size != null && context > size && (
+        <p className="mt-2 text-destructive">
+          Te pasaste de la ventana: el modelo ya no ve el inicio del chat. Empezá un chat nuevo
+          {ollama && " o subí el contexto en Ollama"}.
+        </p>
+      )}
+      {meter && (
+        <>
+          <div className="mt-3 mb-1.5 text-muted-foreground">Tokens estimados por categoría</div>
+          <div className="flex flex-col gap-1.5">
+            {PARTS.map(
+              ([k, label, icon]) =>
+                meter.parts[k] > 0 && (
+                  <Part key={k} icon={icon} k={label} n={meter.parts[k]} of={size ?? context} />
+                ),
+            )}
+            {size != null && size > context && (
+              <Part icon={SquareDashed} k="Libre" n={size - context} of={size} dim />
+            )}
+          </div>
+        </>
+      )}
+      <SessionUsage meter={meter} price={price} />
+    </>
+  )
+}
+
 // Anillo de ocupación de la ventana; el desglose solo en hover/foco. Ventana y precio son
 // best-effort (`info` del proveedor): sin ventana el anillo va punteado, sin precio no hay $.
 // Siempre visible: sin `meter` (chat nuevo o guardado antes de existir) va vacío, sin inventar 0%.
@@ -152,53 +225,12 @@ export function ContextRing({
             {p != null ? `${Math.round(p * 100)}%` : "—"}
           </span>
         </div>
-        <div className="mt-1 font-mono text-muted-foreground tabular-nums">
-          {meter
-            ? `${fmt(context)}${size ? ` / ${fmt(size)} tokens` : " tokens · ventana desconocida"}`
-            : size
-              ? `Ventana de ${fmt(size)} tokens`
-              : "Ventana desconocida"}
-        </div>
-        {!meter && (
-          <p className="mt-2 text-muted-foreground">Se mide al enviar el próximo mensaje.</p>
-        )}
-        {/* Pasarse no tira error: el proveedor descarta el inicio del chat en silencio. */}
-        {size != null && context > size && (
-          <p className="mt-2 text-destructive">
-            Te pasaste de la ventana: el modelo ya no ve el inicio del chat. Empezá un chat nuevo
-            {provider.preset === "ollama" && " o subí el contexto en Ollama"}.
-          </p>
-        )}
-        {meter && (
-          <>
-            <div className="mt-3 mb-1.5 text-muted-foreground">Tokens estimados por categoría</div>
-            <div className="flex flex-col gap-1.5">
-              {PARTS.map(
-                ([k, label, icon]) =>
-                  meter.parts[k] > 0 && (
-                    <Part key={k} icon={icon} k={label} n={meter.parts[k]} of={size ?? context} />
-                  ),
-              )}
-              {size != null && size > context && (
-                <Part icon={SquareDashed} k="Libre" n={size - context} of={size} dim />
-              )}
-            </div>
-          </>
-        )}
-        {(meter || price) && <div className="my-3 h-px bg-border" />}
-        <div className="flex flex-col gap-1.5">
-          {meter && (
-            <>
-              <Row k="Sesión · entrada" v={fmt(meter.session.input)} />
-              <Row k="Sesión · salida" v={fmt(meter.session.output)} />
-              {price && <Row k="Costo de la sesión" v={usd(cost(meter.session, price))} strong />}
-              {price && <Row k="Último turno" v={usd(cost(meter.last, price))} />}
-            </>
-          )}
-          {price && price[0] + price[1] > 0 && (
-            <Row k="Precio por 1M" v={`$${+price[0].toFixed(2)} / $${+price[1].toFixed(2)}`} />
-          )}
-        </div>
+        <ContextBreakdown
+          meter={meter}
+          size={size}
+          price={price}
+          ollama={provider.preset === "ollama"}
+        />
       </TooltipContent>
     </Tooltip>
   )
