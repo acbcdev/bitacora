@@ -33,7 +33,6 @@ export function NoteEditor({
   embedded?: boolean
   autoFocusTitle?: boolean
 }) {
-  const navigate = useNavigate()
   const draft = useNoteDraft(id)
   const { note, isLoading, title, savedAt, getDoc } = draft
   const { data: notebooks = [] } = useNotebooks()
@@ -62,42 +61,15 @@ export function NoteEditor({
     <div
       className={`fade-in mx-auto flex min-h-full max-w-read flex-col px-4 sm:px-8 md:max-w-note md:px-20 ${focus ? "py-16" : "pt-6 pb-16"}`}
     >
-      {focus ? null : (
-        <div className="mb-4 flex items-center gap-2.5">
-          {!embedded && (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  onClick={() => navigate(note.notebook_id ? `/notebook/${note.notebook_id}` : "/")}
-                  aria-label="Volver"
-                >
-                  <ArrowLeft className="size-[15px]" />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>Volver</TooltipContent>
-            </Tooltip>
-          )}
-          {/* También en embedded: acompaña al ⋯ (solo en la fila se veía huérfano). */}
-          {/* Mismo patrón que el eyebrow de NoteDialog. */}
-          <span className="eyebrow flex min-w-0 items-center gap-1.5">
-            <NotebookIcon icon={notebook?.icon ?? null} className="size-6" />
-            <span className="truncate">{notebook?.name ?? "Sin notebook"}</span>
-          </span>
-          <div className="-mr-2 ml-auto flex shrink-0 items-center">
-            <NoteActions
-              note={{ ...note, title }}
-              content={getDoc}
-              hideNotebook={embedded}
-              confirming={confirming}
-              onConfirmingChange={setConfirming}
-              // embedded: vuelve al notebook (sin noteId) -> Notebook.tsx auto-selecciona la próxima
-              // nota. standalone: al notebook si tenía uno, si no al home.
-              onDeleted={() => navigate(note.notebook_id ? `/notebook/${note.notebook_id}` : "/")}
-            />
-          </div>
-        </div>
+      {!focus && (
+        <NoteHeader
+          note={{ ...note, title }}
+          content={getDoc}
+          embedded={embedded}
+          notebook={notebook}
+          confirming={confirming}
+          onConfirmingChange={setConfirming}
+        />
       )}
 
       <NoteBody
@@ -132,6 +104,57 @@ export function NoteEditor({
           autosave activado
         </p>
       )}
+    </div>
+  )
+}
+
+function NoteHeader({
+  note,
+  content,
+  embedded,
+  notebook,
+  confirming,
+  onConfirmingChange,
+}: {
+  note: React.ComponentProps<typeof NoteActions>["note"]
+  content: React.ComponentProps<typeof NoteActions>["content"]
+  embedded: boolean
+  notebook?: { icon: string | null; name: string }
+  confirming: boolean
+  onConfirmingChange: (confirming: boolean) => void
+}) {
+  const navigate = useNavigate()
+  const goBack = () => navigate(note.notebook_id ? `/notebook/${note.notebook_id}` : "/")
+  return (
+    <div className="mb-4 flex items-center gap-2.5">
+      {!embedded && (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button variant="ghost" size="icon-sm" onClick={goBack} aria-label="Volver">
+              <ArrowLeft className="size-[15px]" />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>Volver</TooltipContent>
+        </Tooltip>
+      )}
+      {/* También en embedded: acompaña al ⋯ (solo en la fila se veía huérfano). */}
+      {/* Mismo patrón que el eyebrow de NoteDialog. */}
+      <span className="eyebrow flex min-w-0 items-center gap-1.5">
+        <NotebookIcon icon={notebook?.icon ?? null} className="size-6" />
+        <span className="truncate">{notebook?.name ?? "Sin notebook"}</span>
+      </span>
+      <div className="-mr-2 ml-auto flex shrink-0 items-center">
+        <NoteActions
+          note={note}
+          content={content}
+          hideNotebook={embedded}
+          confirming={confirming}
+          onConfirmingChange={onConfirmingChange}
+          // embedded: vuelve al notebook (sin noteId) -> Notebook.tsx auto-selecciona la próxima
+          // nota. standalone: al notebook si tenía uno, si no al home.
+          onDeleted={goBack}
+        />
+      </div>
     </div>
   )
 }

@@ -1,4 +1,4 @@
-import { useCallback, useImperativeHandle, useRef, useState } from "react"
+import { useCallback, useImperativeHandle, useLayoutEffect, useRef, useState } from "react"
 import type { Ref } from "react"
 import { useEventListener } from "@/core/lib/hooks/use-event-listener"
 import { useKey } from "@/core/lib/hooks/use-key"
@@ -112,6 +112,156 @@ const ResizableImage = Image.extend({
   },
 })
 
+function editorExtensions(onMathClick: (pos: number) => void) {
+  return [
+    StarterKit.configure({ codeBlock: false, bold: false, dropcursor: false, blockquote: false }),
+    // `> ` + espacio es del Desplegable (editor-blocks/01): la cita queda solo por /cita. Pegar
+    // `> texto` sigue dando cita (eso es el parser de tiptap-markdown, no una input rule).
+    Blockquote.extend({ addInputRules: () => [], addKeyboardShortcuts: () => ({}) }),
+    ...Desplegable,
+    EditorBold,
+    CodeBlock,
+    ResizableImage,
+    // resizable true (historia 5): sin migración — colwidth es attr con default null y solo
+    // nace al arrastrar un borde. La UI de filas/columnas vive en table-controls.tsx.
+    // El NodeView de prosemirror-tables arma su propio DOM (div.tableWrapper + table) y
+    // SUELTA los HTMLAttributes — ahí manda index.css (.tableWrapper). td/th/padding/borders
+    // viven en index.css.
+    Table.configure({
+      resizable: true,
+      HTMLAttributes: {
+        class: "my-4 block w-max max-w-full overflow-x-auto border-collapse text-sm",
+      },
+    }),
+    TableRow,
+    TableHeader,
+    TableCell,
+    // To-do (Menú slash, historia 2): TaskList/TaskItem no vienen en StarterKit.
+    TaskList,
+    TaskItem.configure({ nested: true }),
+    // Callout (editor-blocks/03): nodo propio con node view (ícono clickeable).
+    Callout,
+    // Menú slash (historia 2): trigger `/`, popup cmdk en portal.
+    SlashMenu,
+    // Bloques (historia 6): node-range para multi-bloque (click ⋮⋮ / Shift+click / drag).
+    // El handle vive en block-controls.tsx; unique-id se omite (el plugin no lee ids y
+    // grabaría `id` en el JSON persistido de cada nota).
+    NodeRange,
+    CrossBlockSelect,
+    BlockFlip,
+    BlockSelectionKeys,
+    // Formato visible (historia 4): color y highlight son marks oficiales con la paleta fija
+    // de 8 (ver bubble-menu.tsx). TextStyleKit trae TextStyle + Color; el resto (fuentes,
+    // line-height, background-color) no se usa — fuera.
+    TextStyleKit.configure({
+      backgroundColor: false,
+      fontFamily: false,
+      fontSize: false,
+      lineHeight: false,
+    }),
+    Highlight.configure({ multicolor: true }),
+    FormatKeys,
+    // Ecuación (editor-blocks/02): input rules default ($$x$$ inline, $$$x$$$ bloque). KaTeX
+    // tira en sintaxis rota y el node view cae al LaTeX crudo como texto.
+    // Paste rico de Gemini: `<span class="math-inline" data-math="\pm">`. Sin esta regla el
+    // HTML cae al texto `$\pm$` literal.
+    InlineMath.extend({
+      parseHTML() {
+        return [
+          ...(this.parent?.() ?? []),
+          {
+            tag: "span.math-inline[data-math]",
+            getAttrs: (el) => ({ latex: (el as HTMLElement).getAttribute("data-math") }),
+          },
+        ]
+      },
+    }).configure({ onClick: (_, pos) => onMathClick(pos) }),
+    BlockMath.configure({
+      katexOptions: { displayMode: true },
+      onClick: (_, pos) => onMathClick(pos),
+    }),
+  ]
+}
+
+// Pega texto plano con sintaxis Markdown (**bold**, # heading, - lista...) como nodos
+// formateados en vez de texto literal. Si el portapapeles trae HTML (paste rico), no toca nada.
+function pasteIntoEditor(
+  view: EditorView,
+  event: ClipboardEvent,
+  onPaste?: (text: string) => string,
+) {
+  // Copia propia con ecuaciones (ver copyWithMath): el HTML viene en el MIME de Bitácora.
+  // En la reentrada de pasteHTML devuelve false y ProseMirror pega el slice por default.
+  if (event.clipboardData?.getData(BITACORA_MIME)) return pasteBitacora(view, event)
+  // Imagen en el portapapeles (screenshot copiado, o archivo copiado del finder):
+  // sube al store y lo inserta. Sin esto, pegar imagen era un silencio total —
+  // `raw` venía vacío y caía al default de ProseMirror, que no hace nada.
+  const image = event.clipboardData?.items
+    ? [...event.clipboardData.items].find((i) => i.type.startsWith("image/"))
+    : null
+  if (image) {
+    const file = image.getAsFile()
+    if (file) {
+      event.preventDefault()
+      const node = view.state.schema.nodes.image
+      uploadNoteImageWithToast(file, (src) => {
+        view.dispatch(
+          view.state.tr.replaceSelection(new Slice(Fragment.from(node.create({ src })), 0, 0)),
+        )
+      })
+      return true
+    }
+  }
+
+  const raw = event.clipboardData?.getData("text/plain")
+  const html = event.clipboardData?.getData("text/html")
+  if (!raw || html) return false
+
+  const text = onPaste ? onPaste(raw) : raw
+  if (!text.trim()) return true
+
+  const doc = markdownToDoc(text)
+  const nodes = (doc.content ?? []).map((n) => view.state.schema.nodeFromJSON(n))
+  const slice = new Slice(Fragment.from(nodes), 0, 0)
+  view.dispatch(view.state.tr.replaceSelection(slice))
+  return true
+}
+
+function handleEditorTab(view: EditorView, event: KeyboardEvent) {
+  if (event.key !== "Tab") return false
+  // En una celda (y fuera de una lista anidada) Tab es del keymap de la tabla de
+  // ProseMirror: salta a la celda siguiente y en la última crea fila (historia 5).
+  // Devolver false lo deja pasar al keymap en vez de insertar indentación.
+  const { $from } = view.state.selection
+  let inCell = false
+  let inList = false
+  for (let d = $from.depth; d > 0; d--) {
+    const name = $from.node(d).type.name
+    if (name === "tableCell" || name === "tableHeader") inCell = true
+    if (name === "listItem" || name === "taskItem") inList = true
+  }
+  if (inCell && !inList) return false
+  event.preventDefault()
+  // En lista: anida/saca el ítem. Si no aplica (primer ítem, fuera de lista), Tab
+  // inserta indentación — antes era un no-op total.
+  const itemType = view.state.schema.nodes.listItem
+  if (itemType) {
+    const sunk = event.shiftKey
+      ? liftListItem(itemType)(view.state, view.dispatch)
+      : sinkListItem(itemType)(view.state, view.dispatch)
+    if (sunk) return true
+  }
+  if (event.shiftKey) {
+    // Borra hasta 4 espacios pegados al cursor (el indent que insertó Tab).
+    const before = $from.parent.textBetween(Math.max(0, $from.parentOffset - 4), $from.parentOffset)
+    const n = / +$/.exec(before)?.[0].length ?? 0
+    if (n) view.dispatch(view.state.tr.delete($from.pos - n, $from.pos))
+  } else {
+    view.dispatch(view.state.tr.insertText("    "))
+  }
+  return true
+}
+
 export type EditorHandle = {
   // Paste "smart" del título (notes/05): el resto del texto pegado entra al cuerpo, arriba de todo.
   insertMarkdownAtStart: (text: string) => void
@@ -131,6 +281,7 @@ export function Editor({
   onPaste,
   touchBlocks = false,
   outline = true,
+  label = "Contenido de la nota",
   ref,
 }: {
   content: TiptapDoc
@@ -143,6 +294,7 @@ export function Editor({
   touchBlocks?: boolean
   // Rail de headings: no tiene sentido dentro de una card chica (ProposalCard).
   outline?: boolean
+  label?: string
   ref?: Ref<EditorHandle>
 }) {
   const isMobile = useIsMobile()
@@ -155,126 +307,20 @@ export function Editor({
   const lbOpenRef = useLatest(lbOpen)
 
   // onClick de las Ecuaciones solo recibe (node, pos): el editor llega por ref. Se asigna desde
-  // lo que devuelve useEditor, no en onCreate: ese dispara también en instancias que nunca se
-  // montan, y su `.view` revienta en nodeDOM.
+  // un layout effect con el editor montado, no en onCreate: ese dispara también en instancias
+  // que nunca se montan, y su `.view` revienta en nodeDOM.
   const editorRef = useRef<{ view: EditorView }>(undefined)
 
   const editor = useEditor({
-    extensions: [
-      StarterKit.configure({ codeBlock: false, bold: false, dropcursor: false, blockquote: false }),
-      // `> ` + espacio es del Desplegable (editor-blocks/01): la cita queda solo por /cita. Pegar
-      // `> texto` sigue dando cita (eso es el parser de tiptap-markdown, no una input rule).
-      Blockquote.extend({ addInputRules: () => [], addKeyboardShortcuts: () => ({}) }),
-      ...Desplegable,
-      EditorBold,
-      CodeBlock,
-      ResizableImage,
-      // resizable true (historia 5): sin migración — colwidth es attr con default null y solo
-      // nace al arrastrar un borde. La UI de filas/columnas vive en table-controls.tsx.
-      // El NodeView de prosemirror-tables arma su propio DOM (div.tableWrapper + table) y
-      // SUELTA los HTMLAttributes — ahí manda index.css (.tableWrapper). td/th/padding/borders
-      // viven en index.css.
-      Table.configure({
-        resizable: true,
-        HTMLAttributes: {
-          class: "my-4 block w-max max-w-full overflow-x-auto border-collapse text-sm",
-        },
-      }),
-      TableRow,
-      TableHeader,
-      TableCell,
-      // To-do (Menú slash, historia 2): TaskList/TaskItem no vienen en StarterKit.
-      TaskList,
-      TaskItem.configure({ nested: true }),
-      // Callout (editor-blocks/03): nodo propio con node view (ícono clickeable).
-      Callout,
-      // Menú slash (historia 2): trigger `/`, popup cmdk en portal.
-      SlashMenu,
-      // Bloques (historia 6): node-range para multi-bloque (click ⋮⋮ / Shift+click / drag).
-      // El handle vive en block-controls.tsx; unique-id se omite (el plugin no lee ids y
-      // grabaría `id` en el JSON persistido de cada nota).
-      NodeRange,
-      CrossBlockSelect,
-      BlockFlip,
-      BlockSelectionKeys,
-      // Formato visible (historia 4): color y highlight son marks oficiales con la paleta fija
-      // de 8 (ver bubble-menu.tsx). TextStyleKit trae TextStyle + Color; el resto (fuentes,
-      // line-height, background-color) no se usa — fuera.
-      TextStyleKit.configure({
-        backgroundColor: false,
-        fontFamily: false,
-        fontSize: false,
-        lineHeight: false,
-      }),
-      Highlight.configure({ multicolor: true }),
-      FormatKeys,
-      // Ecuación (editor-blocks/02): input rules default ($$x$$ inline, $$$x$$$ bloque). KaTeX
-      // tira en sintaxis rota y el node view cae al LaTeX crudo como texto.
-      // Paste rico de Gemini: `<span class="math-inline" data-math="\pm">`. Sin esta regla el
-      // HTML cae al texto `$\pm$` literal.
-      InlineMath.extend({
-        parseHTML() {
-          return [
-            ...(this.parent?.() ?? []),
-            {
-              tag: "span.math-inline[data-math]",
-              getAttrs: (el) => ({ latex: (el as HTMLElement).getAttribute("data-math") }),
-            },
-          ]
-        },
-      }).configure({ onClick: (_, pos) => editLatex(editorRef.current?.view, pos) }),
-      BlockMath.configure({
-        katexOptions: { displayMode: true },
-        onClick: (_, pos) => editLatex(editorRef.current?.view, pos),
-      }),
-    ],
+    extensions: editorExtensions((pos) => editLatex(editorRef.current?.view, pos)),
     content: content as Content,
     onUpdate: ({ editor: updated }) => {
       setVersion((v) => v + 1)
       onChange?.(updated.getJSON() as TiptapDoc)
     },
     editorProps: {
-      // Pega texto plano con sintaxis Markdown (**bold**, # heading, - lista...) como nodos
-      // formateados en vez de texto literal. Si el portapapeles trae HTML (paste rico), no toca nada.
-      handlePaste(view, event) {
-        // Copia propia con ecuaciones (ver copyWithMath): el HTML viene en el MIME de Bitácora.
-        // En la reentrada de pasteHTML devuelve false y ProseMirror pega el slice por default.
-        if (event.clipboardData?.getData(BITACORA_MIME)) return pasteBitacora(view, event)
-        // Imagen en el portapapeles (screenshot copiado, o archivo copiado del finder):
-        // sube al store y lo inserta. Sin esto, pegar imagen era un silencio total —
-        // `raw` venía vacío y caía al default de ProseMirror, que no hace nada.
-        const image = event.clipboardData?.items
-          ? [...event.clipboardData.items].find((i) => i.type.startsWith("image/"))
-          : null
-        if (image) {
-          const file = image.getAsFile()
-          if (file) {
-            event.preventDefault()
-            const node = view.state.schema.nodes.image
-            uploadNoteImageWithToast(file, (src) => {
-              view.dispatch(
-                view.state.tr.replaceSelection(
-                  new Slice(Fragment.from(node.create({ src })), 0, 0),
-                ),
-              )
-            })
-            return true
-          }
-        }
-
-        const raw = event.clipboardData?.getData("text/plain")
-        const html = event.clipboardData?.getData("text/html")
-        if (!raw || html) return false
-
-        const text = onPaste ? onPaste(raw) : raw
-        if (!text.trim()) return true
-
-        const doc = markdownToDoc(text)
-        const nodes = (doc.content ?? []).map((n) => view.state.schema.nodeFromJSON(n))
-        const slice = new Slice(Fragment.from(nodes), 0, 0)
-        view.dispatch(view.state.tr.replaceSelection(slice))
-        return true
-      },
+      attributes: { role: "textbox", "aria-multiline": "true", "aria-label": label },
+      handlePaste: (view, event) => pasteIntoEditor(view, event, onPaste),
       handleClickOn(_view, _pos, node) {
         if (node.type.name === "image") {
           const src = (node.attrs as { src?: string }).src
@@ -293,47 +339,13 @@ export function Editor({
       handleDOMEvents: {
         copy: (view, event) => copyWithMath(view, event, false),
         cut: (view, event) => copyWithMath(view, event, true),
-        keydown(view, event) {
-          if (event.key !== "Tab") return false
-          // En una celda (y fuera de una lista anidada) Tab es del keymap de la tabla de
-          // ProseMirror: salta a la celda siguiente y en la última crea fila (historia 5).
-          // Devolver false lo deja pasar al keymap en vez de insertar indentación.
-          const { $from } = view.state.selection
-          let inCell = false
-          let inList = false
-          for (let d = $from.depth; d > 0; d--) {
-            const name = $from.node(d).type.name
-            if (name === "tableCell" || name === "tableHeader") inCell = true
-            if (name === "listItem" || name === "taskItem") inList = true
-          }
-          if (inCell && !inList) return false
-          event.preventDefault()
-          // En lista: anida/saca el ítem. Si no aplica (primer ítem, fuera de lista), Tab
-          // inserta indentación — antes era un no-op total.
-          const itemType = view.state.schema.nodes.listItem
-          if (itemType) {
-            const sunk = event.shiftKey
-              ? liftListItem(itemType)(view.state, view.dispatch)
-              : sinkListItem(itemType)(view.state, view.dispatch)
-            if (sunk) return true
-          }
-          if (event.shiftKey) {
-            // Borra hasta 4 espacios pegados al cursor (el indent que insertó Tab).
-            const before = $from.parent.textBetween(
-              Math.max(0, $from.parentOffset - 4),
-              $from.parentOffset,
-            )
-            const n = / +$/.exec(before)?.[0].length ?? 0
-            if (n) view.dispatch(view.state.tr.delete($from.pos - n, $from.pos))
-          } else {
-            view.dispatch(view.state.tr.insertText("    "))
-          }
-          return true
-        },
+        keydown: handleEditorTab,
       },
     },
   })
-  editorRef.current = editor ?? undefined
+  useLayoutEffect(() => {
+    editorRef.current = editor ?? undefined
+  }, [editor])
 
   const openLightbox = useCallback(
     (src: string, alt?: string, docOverride?: TiptapDoc) => {
