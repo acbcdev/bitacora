@@ -8,11 +8,12 @@ export type UploadStatus = "idle" | "dragging" | "uploading"
 // dar 0 de tamaño natural: cae a 256 cuadrado.
 async function decodeSvg(f: File) {
   const img = new Image()
-  img.src = URL.createObjectURL(f)
+  const url = URL.createObjectURL(f)
   try {
+    img.src = url
     await img.decode()
   } finally {
-    URL.revokeObjectURL(img.src)
+    URL.revokeObjectURL(url)
   }
   return { img, width: img.naturalWidth || 256, height: img.naturalHeight || 256 }
 }
@@ -24,18 +25,21 @@ async function optimize(f: File): Promise<File | Blob> {
   const svg = f.type === "image/svg+xml"
   try {
     const src = svg ? await decodeSvg(f) : await createImageBitmap(f)
-    const img = "img" in src ? src.img : src
-    const max = Math.max(src.width, src.height)
-    // Vectorial: escalar hacia arriba no pierde nada, así que el SVG siempre llega a 256.
-    const scale = svg ? 256 / max : Math.min(1, 256 / max)
-    const canvas = document.createElement("canvas")
-    canvas.width = Math.round(src.width * scale)
-    canvas.height = Math.round(src.height * scale)
-    canvas.getContext("2d")!.drawImage(img, 0, 0, canvas.width, canvas.height)
-    const blob = await new Promise<Blob | null>((res) => canvas.toBlob(res, "image/webp", 0.85))
-    if ("close" in src) src.close()
-    if (svg) return blob ?? Promise.reject(new Error("SVG sin rasterizar"))
-    return blob && blob.size < f.size ? blob : f
+    try {
+      const img = "img" in src ? src.img : src
+      const max = Math.max(src.width, src.height)
+      // Vectorial: escalar hacia arriba no pierde nada, así que el SVG siempre llega a 256.
+      const scale = svg ? 256 / max : Math.min(1, 256 / max)
+      const canvas = document.createElement("canvas")
+      canvas.width = Math.round(src.width * scale)
+      canvas.height = Math.round(src.height * scale)
+      canvas.getContext("2d")!.drawImage(img, 0, 0, canvas.width, canvas.height)
+      const blob = await new Promise<Blob | null>((res) => canvas.toBlob(res, "image/webp", 0.85))
+      if (svg) return blob ?? Promise.reject(new Error("SVG sin rasterizar"))
+      return blob && blob.size < f.size ? blob : f
+    } finally {
+      if ("close" in src) src.close()
+    }
   } catch (e) {
     if (svg) throw e
     return f
