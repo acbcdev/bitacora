@@ -1,3 +1,4 @@
+import { focusPrompt } from "@/agent/focus-prompt"
 import { useState } from "react"
 import { Ellipsis, RotateCcw, Trash2 } from "lucide-react"
 import { Button } from "@/core/ui/button"
@@ -9,27 +10,11 @@ import {
 } from "@/core/ui/dropdown-menu"
 import { Editor } from "@/core/components/editor"
 import { docToMarkdown, markdownToDoc } from "@/core/lib/tiptap-markdown"
-import { skillNameError, type EffectiveSkill } from "@/core/agent/skills"
-import { isEdited } from "@/agent/skill-index"
+import { skillNameError, isEdited, type EffectiveSkill } from "@/core/agent/skills"
 import { useLatest } from "@/core/lib/hooks/use-latest"
 import { useDebouncedCallback } from "@/core/lib/hooks/use-debounced-callback"
 
 export type SkillDraft = Pick<EffectiveSkill, "name" | "description" | "prompt">
-
-// Click en una zona vacía = foco al prompt, con el cursor al final (como el body del notebook).
-// Los controles conservan su propio click.
-export function focusPrompt(e: React.MouseEvent<HTMLElement>) {
-  if ((e.target as HTMLElement).closest("input,button,[role=menuitem],.ProseMirror")) return
-  const pm = e.currentTarget.querySelector<HTMLElement>(".ProseMirror")
-  if (!pm) return
-  pm.focus()
-  const range = document.createRange()
-  range.selectNodeContents(pm)
-  range.collapse(false)
-  const sel = window.getSelection()
-  sel?.removeAllRanges()
-  sel?.addRange(range)
-}
 
 // Un built-in intacto no tiene nada que restaurar; un nuevo sin guardar se descarta con "Borrar".
 function SkillMenu({ skill, onRemove }: { skill: EffectiveSkill; onRemove: () => void }) {
@@ -160,7 +145,11 @@ export function SkillNote({
               Qué tiene que hacer el Agente
             </p>
           )}
-          <Editor content={doc} onChange={(next) => edit({ prompt: docToMarkdown(next) })} />
+          <Editor
+            label="Prompt del skill"
+            content={doc}
+            onChange={(next) => edit({ prompt: docToMarkdown(next) })}
+          />
         </div>
       </div>
       <div className="flex shrink-0 items-center justify-center pt-3 font-mono text-xs text-muted-foreground">

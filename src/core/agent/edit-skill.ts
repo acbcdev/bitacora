@@ -74,9 +74,11 @@ export async function runEditSkill(
 ) {
   const active = resolveSkillModel(parseAgentSettings(localStorage.getItem(PROVIDER_KEY)))
   if (!active) throw new NoProviderError()
-  const model = await createModel(active.provider, active.modelId)
   // El SDK baja recién acá, no con el bundle principal.
-  const { streamText } = await import("ai")
+  const [model, { streamText }] = await Promise.all([
+    createModel(active.provider, active.modelId),
+    import("ai"),
+  ])
   // Tope de INACTIVIDAD, no total: un modelo de razonamiento puede pensar más de 30 s seguidos
   // emitiendo reasoning (el chat lo muestra); solo se corta si pasan 30 s sin ningún chunk.
   const idle = new AbortController()

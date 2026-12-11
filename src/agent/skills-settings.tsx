@@ -6,10 +6,11 @@ import { toast } from "sonner"
 import { Badge } from "@/core/ui/badge"
 import { Button } from "@/core/ui/button"
 import { store } from "@/core/store"
-import { effectiveSkills, type EffectiveSkill } from "@/core/agent/skills"
+import { effectiveSkills, isEdited, type EffectiveSkill } from "@/core/agent/skills"
 import { SKILLS_KEY, useSkills } from "@/agent/use-skills"
-import { SkillIndex, isEdited } from "@/agent/skill-index"
-import { SkillNote, focusPrompt, type SkillDraft } from "@/agent/skill-note"
+import { SkillIndex } from "@/agent/skill-index"
+import { focusPrompt } from "@/agent/focus-prompt"
+import { SkillNote, type SkillDraft } from "@/agent/skill-note"
 import { Group } from "@/settings/ui"
 
 // Skill abierto en el modo grande. `key` es estable mientras la nota vive (renombrar un propio no
@@ -31,9 +32,9 @@ export function SkillsSettings() {
   // Cola: un built-in sin override no tiene `id` y `save` no lo devuelve, así que cada job resuelve
   // la fila contra el Store al correr. Sin cola, dos autosaves seguidos crearían el mismo nombre dos
   // veces ("Ya existe un skill con ese nombre").
-  const chain = useRef(Promise.resolve())
+  const chain = useRef<Promise<void> | null>(null)
   const enqueue = (job: () => Promise<void>) => {
-    chain.current = chain.current.then(job).catch((e) => {
+    chain.current = (chain.current ?? Promise.resolve()).then(job).catch((e) => {
       // Supabase tira PostgrestError (objeto plano, no Error): sin `.message` el toast diría
       // "[object Object]" y taparía, por ejemplo, un 404 por migración sin aplicar.
       toast.error(

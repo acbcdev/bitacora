@@ -1,3 +1,4 @@
+import { isEdited } from "@/core/agent/skills"
 import { useState } from "react"
 import { Plus, Search } from "lucide-react"
 import { Button } from "@/core/ui/button"
@@ -11,7 +12,6 @@ const ROW =
   "flex h-9 shrink-0 items-center gap-2 rounded-lg px-2.5 text-left text-sm text-fg-secondary hover:bg-muted/50 data-[active=true]:bg-muted data-[active=true]:text-foreground"
 
 // "Editado" = un built-in con override en el Store (tiene fila, o sea `id`).
-export const isEdited = (s: EffectiveSkill) => s.builtin && !!s.id
 
 export function SkillIndex({
   skills,

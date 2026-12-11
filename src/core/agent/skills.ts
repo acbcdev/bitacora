@@ -8,6 +8,8 @@ export type Skill = { name: string; description: string; prompt: string }
 // un built-in intacto no tiene fila.
 export type EffectiveSkill = Skill & { builtin: boolean; id?: string }
 
+export const isEdited = (s: EffectiveSkill) => s.builtin && !!s.id
+
 export const BUILTIN_SKILLS: Skill[] = [
   {
     name: "resumir",
