@@ -32,9 +32,13 @@ function Models({
   selected: string
   onPick: () => void
 }) {
-  const [highlighted, setHighlighted] = useState(selected)
+  const [highlighted, setHighlighted] = useState<string>()
   return (
-    <Command value={highlighted} onValueChange={setHighlighted} className="flex flex-col">
+    <Command
+      value={highlighted ?? selected}
+      onValueChange={setHighlighted}
+      className="flex flex-col"
+    >
       <div className="flex items-center gap-2.5 border-b border-foreground/6 px-3.5">
         <Search className="size-4 shrink-0 text-muted-foreground" />
         <Command.Input
