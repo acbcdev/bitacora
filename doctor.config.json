@@ -14,13 +14,48 @@
         "rules": ["react-doctor/artifact-baas-authority-surface"]
       },
       {
-        // False positive documentado (grilling 2026-09-17, spec react-doctor-triage): el div
-        // `cursor-text` de note.tsx NO es un control — es la zona muerta clickeable para poner
-        // el cursor al final del texto (patrón Notion/Docs). Un usuario de teclado ya llega al
-        // editor con Tab; `role="button"` le anunciaría a un lector de pantalla un botón que no
-        // lleva a nada que el Tab no alcance. Se acota al archivo.
-        "files": ["src/notes/note.tsx"],
+        // Falso positivo: VITE_CF_BEACON_TOKEN identifica un sitio de Cloudflare Web
+        // Analytics y es público por diseño. Solo se exceptúa este mapa revisado.
+        "files": ["dist/assets/index-CwRL_Pz8.js.map"],
+        "rules": ["react-doctor/artifact-env-leak"]
+      },
+      {
+        // Falso positivo: `service_role` aparece en un comentario de @supabase/storage-js
+        // sobre permisos del CDN, no como valor de una credencial. Solo para este mapa.
+        "files": ["dist/assets/store-CYg3Er5L.js.map"],
+        "rules": ["react-doctor/artifact-secret-leak"]
+      },
+      {
+        // Espacio vacío del editor: el clic posiciona el cursor, no ejecuta otra acción.
+        // Con Tab se llega al editor (textbox con nombre); anunciar un botón duplicaría la acción.
+        "files": ["src/notes/note-body.tsx", "src/agent/skill-note.tsx", "src/agent/skills-settings.tsx"],
         "rules": ["react-doctor/no-static-element-interactions"]
+      },
+      {
+        // Chromium no inicia el arrastre nativo sobre un botón. El asa draggable ofrece la
+        // semántica de botón, foco y apertura por Enter/Espacio/↓ (block-controls.test.tsx).
+        "files": ["src/core/components/block-controls.tsx"],
+        "rules": ["react-doctor/prefer-tag-over-role"]
+      },
+      {
+        // Una Op puede depender de la anterior (o tocar la misma fila); también al deshacer.
+        "files": ["src/core/agent/proposal.ts"],
+        "rules": ["react-doctor/async-await-in-loop"]
+      },
+      {
+        // La búsqueda es por subcadena en un string normalizado, no pertenencia a un array.
+        "files": ["src/notebooks/use-icon-search.ts"],
+        "rules": ["react-doctor/js-set-map-lookups"]
+      },
+      {
+        // El token de Cloudflare Web Analytics es el identificador público del sitio, no una credencial.
+        "files": ["src/core/lib/report.ts"],
+        "rules": ["react-doctor/public-env-secret-name"]
+      },
+      {
+        // `next` solo se convierte en una ruta del mismo origen, nunca en URL externa ni en login.
+        "files": ["src/login/return-to.ts"],
+        "rules": ["react-doctor/url-prefilled-privileged-action"]
       },
       {
         // Waiver con evidencia (ADR 0015, grilling 2026-09-17): el reset del draft keyea a
