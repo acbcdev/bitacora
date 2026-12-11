@@ -11,7 +11,7 @@
     "typecheck": "tsc -b",
     "test": "vitest run",
     "e2e": "playwright test",
-    "lint": "oxlint --deny-warnings src e2e scripts",
+    "lint": "oxlint --deny-warnings",
     "format": "oxfmt src",
     "format:check": "oxfmt --check src",
     "prepare": "husky"
