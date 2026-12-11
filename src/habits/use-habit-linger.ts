@@ -35,6 +35,24 @@ function transition(leaving: string, fn: () => void) {
   }
 }
 
+// Cada hábito tiene a lo sumo un temporizador: espera, salida y aviso se reemplazan entre sí.
+function runAfter(timers: Map<string, number>, id: string, delay: number, run: () => void) {
+  timers.set(
+    id,
+    window.setTimeout(() => {
+      timers.delete(id)
+      run()
+    }, delay),
+  )
+}
+
+const drop = (id: string) => (s: ReadonlySet<string>) => {
+  const n = new Set(s)
+  n.delete(id)
+  return n
+}
+const clearIf = (id: string) => (current: string | null) => (current === id ? null : current)
+
 export function useHabitLinger(entries: { h: Habit; state: { met: boolean } }[]) {
   const [lingering, setLingering] = useState<ReadonlySet<string>>(new Set())
   const [leaving, setLeaving] = useState<string | null>(null)
@@ -42,38 +60,53 @@ export function useHabitLinger(entries: { h: Habit; state: { met: boolean } }[])
   const prev = useRef(new Map<string, boolean>())
   const timers = useRef(new Map<string, number>())
 
+  // Los datos pueden refrescarse durante la animación. Solo desmontar cancela todo.
   useEffect(() => {
-    const drop = (id: string) => (s: ReadonlySet<string>) => {
-      const n = new Set(s)
-      n.delete(id)
-      return n
+    const pending = timers.current
+    return () => {
+      for (const timer of pending.values()) window.clearTimeout(timer)
+      pending.clear()
     }
-    for (const { h, state } of entries) {
-      const was = prev.current.get(h.id)
-      prev.current.set(h.id, state.met)
+  }, [])
+
+  useEffect(() => {
+    const pending = timers.current
+    const cancel = (id: string) => {
+      window.clearTimeout(pending.get(id))
+      pending.delete(id)
+      setLingering(drop(id))
+      setLeaving(clearIf(id))
+      setArrived(clearIf(id))
+    }
+    const previous = prev.current
+    const current = new Map(entries.map(({ h, state }) => [h.id, state.met]))
+    prev.current = current
+    for (const id of previous.keys()) {
+      if (!current.has(id)) cancel(id)
+    }
+    for (const {
+      h: { id, kind },
+      state: { met },
+    } of entries) {
+      const was = previous.get(id)
       // Solo los buenos celebran: un `bad` "cumplido" es no haber recaído, no un logro del momento.
-      if (was === undefined || was === state.met || h.kind === "bad") continue
-      clearTimeout(timers.current.get(h.id))
-      if (!state.met) {
-        // Deshecho dentro de la ventana: se cancela la salida.
-        setLingering(drop(h.id))
+      if (was === undefined || was === met || kind === "bad") continue
+      if (!met) {
+        cancel(id)
         continue
       }
-      setLingering((s) => new Set(s).add(h.id))
-      timers.current.set(
-        h.id,
-        window.setTimeout(() => {
-          setLeaving(h.id)
-          window.setTimeout(() => {
-            transition(h.id, () => {
-              setLeaving(null)
-              setLingering(drop(h.id))
-            })
-            setArrived(h.id)
-            window.setTimeout(() => setArrived((a) => (a === h.id ? null : a)), ARRIVED)
-          }, LEAVE)
-        }, LINGER),
-      )
+      setLingering((s) => new Set(s).add(id))
+      runAfter(pending, id, LINGER, () => {
+        setLeaving(id)
+        runAfter(pending, id, LEAVE, () => {
+          transition(id, () => {
+            setLeaving(clearIf(id))
+            setLingering(drop(id))
+          })
+          setArrived(id)
+          runAfter(pending, id, ARRIVED, () => setArrived(clearIf(id)))
+        })
+      })
     }
   }, [entries])
 
