@@ -4,23 +4,17 @@ import { Button } from "@/core/ui/button"
 import { ViewPill } from "@/core/components/view-pill"
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/core/ui/empty"
 import { HabitTileActions } from "@/habits/habit-tile-actions"
-import {
-  HabitTileInfo,
-  HabitTileValue,
-  quickLabel,
-  tileTone,
-  type Run,
-} from "@/habits/habit-tile-info"
+import { HabitTileInfo, HabitTileValue } from "@/habits/habit-tile-info"
+import { habitTileState, quickLabel } from "@/habits/habit-tile-state"
 import { NotebookIcon } from "@/notebooks/notebook-icon"
 import { todayKey, useToday } from "@/core/lib/day"
 import { HabitsSkeleton } from "@/core/components/skeletons"
 import { forceLoading, useSaveSample } from "@/core/lib/sample"
 import { cn } from "@/core/lib/utils"
 import { useSafeHotkeys } from "@/core/lib/hooks/use-safe-hotkeys"
-import { deriveHabit, meets, parseDay, type HabitState } from "@/habits/habits"
+import { deriveHabit, parseDay, type HabitState } from "@/habits/habits"
 import { useHabitLog, useHabits, useSetDay } from "@/habits/habits.api"
 import { HabitsDialog } from "@/habits/habits-dialog"
-import { formatClock } from "@/habits/habit-timer"
 import { useHabitTimer } from "@/habits/use-habit-timer"
 import { HabitZoom } from "@/habits/habit-zoom"
 import { HabitFold } from "@/habits/habit-fold"
@@ -207,14 +201,8 @@ function HabitTile({
   lingering: boolean
   leaving: boolean
 }) {
-  const met = meets(h.kind, total, h.target)
-  const tone = tileTone(h, total, met)
-  const pct = Math.min(100, (total / Math.max(h.target, 1)) * 100)
-  // Cumplido = bloque lleno; pasado = sin relleno (solo el número en rojo).
-  const block = tone === "over" ? 0 : tone === "done" ? 100 : pct
-  const paused = h.metric === "time" && !running && total > 0 && !met
-  // Pausado = el mismo reloj, congelado en lo guardado (total viene en segundos).
-  const r: Run = { running, clock: clock ?? (paused ? formatClock(total) : null), paused }
+  const { tone, block, run: r } = habitTileState(h, total, running, clock)
+  const { paused } = r
   // Glifo: 'lucide:Name' sin el tinte; null = fallback; undefined = imagen/emoji → sin glifo.
   const glyph = !h.icon ? null : h.icon.startsWith("lucide:") ? h.icon.split("|")[0] : undefined
   const [zoom, setZoom] = useState(false)

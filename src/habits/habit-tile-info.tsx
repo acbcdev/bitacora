@@ -1,3 +1,4 @@
+import type { Run, Tone } from "@/habits/habit-tile-state"
 import { Check, Circle, Flame } from "lucide-react"
 import type { ReactNode } from "react"
 import { cn } from "@/core/lib/utils"
@@ -14,24 +15,6 @@ const zeroCeiling = (h: Habit) => h.kind === "bad" && displayTarget(h) === 0
 
 const ratio = (h: Habit, t: number) =>
   zeroCeiling(h) ? `${displayAmount(h, t)}` : `${displayAmount(h, t)}/${displayTarget(h)}`
-
-// Los tres estados vivos de un `time`. "Pausado" NO es un dato nuevo: pausar ya escribe los
-// minutos en habit_log y borra el cronómetro (habit-timer.ts), así que sale de lo que ya hay —
-// algo hecho, nada corriendo, y todavía falta. Sin campo nuevo y sin migración.
-export type Run = { running: boolean; clock: string | null; paused: boolean }
-
-// Estado visual del tile (spec "Hábito"). Una sola señal: verde = cumplido/vivo, rojo = te
-// pasaste — solo en texto e ícono, nunca relleno (ADR 0023).
-export type Tone = "over" | "done" | "clean" | "off" | "idle"
-
-export const tileTone = (h: Habit, total: number, met: boolean): Tone => {
-  if (h.kind === "bad") {
-    if (!met) return "over"
-    return total === 0 ? "clean" : "idle"
-  }
-  if (met) return "done"
-  return total === 0 ? "off" : "idle"
-}
 
 const TONE: Record<Tone, string> = {
   over: "text-destructive",
@@ -81,17 +64,6 @@ function StatusLabel({ h, total, r, tone }: { h: Habit; total: number; r: Run; t
     )
   return <span>{LABEL[h.metric](h, total)}</span>
 }
-
-// Tres gestos, tres verbos. "Cortar" mentía: el click sobre un cronómetro corriendo GUARDA los
-// minutos y pausa, no descarta nada.
-export const quickLabel = (h: Habit, r: Run) =>
-  r.running
-    ? `Pausar ${h.name}`
-    : r.paused
-      ? `Reanudar ${h.name}`
-      : h.kind === "bad"
-        ? `Registrar recaída de ${h.name}`
-        : `Registrar ${h.name}`
 
 // Cabecera del tile: nombre + etiqueta de estado. El click lo pone la fila entera (HabitTile).
 export function HabitTileInfo({

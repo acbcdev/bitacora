@@ -3,14 +3,12 @@ import { Check, Circle, Flame, Target } from "lucide-react"
 import { cn } from "@/core/lib/utils"
 import { HabitDots } from "@/habits/habit-dots"
 import { HabitTileActions } from "@/habits/habit-tile-actions"
-import { quickLabel, tileTone, type Run } from "@/habits/habit-tile-info"
+import { habitTileState, quickLabel } from "@/habits/habit-tile-state"
 import { HabitZoom } from "@/habits/habit-zoom"
-import { formatClock } from "@/habits/habit-timer"
 import {
   displayAmount,
   displayTarget,
   goalText,
-  meets,
   streakText,
   type HabitState,
 } from "@/habits/habits"
@@ -37,12 +35,8 @@ export function HabitListRow({
   pending: boolean
   onQuick: () => void
 }) {
-  const met = meets(h.kind, total, h.target)
-  const tone = tileTone(h, total, met)
-  const pct = Math.min(100, (total / Math.max(h.target, 1)) * 100)
-  const block = tone === "over" ? 0 : tone === "done" ? 100 : pct
-  const paused = h.metric === "time" && !running && total > 0 && !met
-  const r: Run = { running, clock: clock ?? (paused ? formatClock(total) : null), paused }
+  const { tone, block, run: r } = habitTileState(h, total, running, clock)
+  const { paused } = r
   const [zoom, setZoom] = useState(false)
   const closeZoom = useCallback(() => setZoom(false), [])
 

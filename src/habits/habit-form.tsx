@@ -76,6 +76,30 @@ function SelectPill<T extends string>({
   )
 }
 
+function initialHabitDraft(habit: Habit | null) {
+  return {
+    name: habit?.name ?? "",
+    icon: habit?.icon ?? null,
+    metric: habit?.metric ?? ("check" as HabitMetric),
+    target: String(habit ? displayTarget(habit) : 1),
+    period: habit?.period ?? ("day" as HabitPeriod),
+  }
+}
+
+function draftChanged(
+  habit: Habit | null,
+  draft: ReturnType<typeof initialHabitDraft>,
+  target: number,
+) {
+  return habit
+    ? draft.name !== habit.name ||
+        draft.icon !== habit.icon ||
+        draft.metric !== habit.metric ||
+        draft.period !== habit.period ||
+        target !== habit.target
+    : draft.name.trim() !== ""
+}
+
 // Dos bloques y la historia en el medio: el nombre como título y una tira de pills con el resto. Se
 // probaron dos pasos (qué / cuánto), cards verticales con descripción y una grilla de propiedades
 // con labels; las tres sobran — con tres propiedades el label es más largo que el valor.
@@ -97,13 +121,7 @@ export function HabitForm({
   onArchive: (h: Habit) => void
 }) {
   const save = useSaveHabit()
-  const initial = {
-    name: habit?.name ?? "",
-    icon: habit?.icon ?? null,
-    metric: habit?.metric ?? ("check" as HabitMetric),
-    target: String(habit ? displayTarget(habit) : 1),
-    period: habit?.period ?? ("day" as HabitPeriod),
-  }
+  const initial = initialHabitDraft(habit)
   const [draft, setDraft] = useState(initial)
   const set =
     <K extends keyof typeof draft>(k: K) =>
@@ -122,13 +140,7 @@ export function HabitForm({
     target: fromDisplay(metric, rawTarget),
   }
 
-  const dirty = habit
-    ? name !== habit.name ||
-      icon !== habit.icon ||
-      metric !== habit.metric ||
-      period !== habit.period ||
-      goal.target !== habit.target
-    : name.trim() !== ""
+  const dirty = draftChanged(habit, draft, goal.target)
 
   function submit(e: React.FormEvent) {
     e.preventDefault()

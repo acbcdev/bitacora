@@ -4,7 +4,7 @@ import { Dialog } from "radix-ui"
 import { Pause, Play } from "lucide-react"
 import { displayAmount, displayTarget } from "@/habits/habits"
 import { cn } from "@/core/lib/utils"
-import type { Run } from "@/habits/habit-tile-info"
+import type { Run } from "@/habits/habit-tile-state"
 import type { Habit } from "@/core/types/database"
 
 // Modo ampliado del cronómetro: el tile llevado a pantalla completa, tipo protector de pantalla.
