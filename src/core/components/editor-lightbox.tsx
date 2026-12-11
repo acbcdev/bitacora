@@ -52,6 +52,139 @@ function ToolButton({
   )
 }
 
+function LightboxToolbar({
+  scale,
+  onZoom,
+  onFit,
+  onDownload,
+  onCopy,
+}: {
+  scale: number
+  onZoom: (delta: number) => void
+  onFit: () => void
+  onDownload: () => void
+  onCopy: () => void
+}) {
+  return (
+    <TooltipProvider>
+      <div className="absolute bottom-4 left-1/2 flex -translate-x-1/2 items-center gap-0.5 rounded-pill bg-muted/80 p-1 backdrop-blur">
+        <ToolButton label="Alejar" kbd="-" onClick={() => onZoom(-ZOOM_STEP)}>
+          <Minus />
+        </ToolButton>
+        <span className="mono-dim w-12 text-center text-xs">{Math.round(scale * 100)}%</span>
+        <ToolButton label="Acercar" kbd="+" onClick={() => onZoom(ZOOM_STEP)}>
+          <Plus />
+        </ToolButton>
+        <ToolButton label="Ajustar" kbd="0" onClick={onFit}>
+          <Maximize />
+        </ToolButton>
+        <span className="mx-1 h-4 w-px bg-border" />
+        <ToolButton label="Descargar" kbd="D" onClick={onDownload}>
+          <Download />
+        </ToolButton>
+        <ToolButton label="Copiar" kbd="C" onClick={onCopy}>
+          <Copy />
+        </ToolButton>
+      </div>
+    </TooltipProvider>
+  )
+}
+
+function LightboxViewport({
+  image,
+  scale,
+  naturalWidth,
+  fitted,
+  onWheelZoom,
+  onToggleZoom,
+  onLoad,
+  onError,
+}: {
+  image: LightboxImage
+  scale: number
+  naturalWidth?: number
+  fitted: boolean
+  onWheelZoom: (zoom: number) => void
+  onToggleZoom: () => void
+  onLoad: (width: number, height: number) => void
+  onError: () => void
+}) {
+  const [viewport, setViewport] = useState<HTMLDivElement | null>(null)
+  const drag = useRef<{ x: number; y: number; l: number; t: number; moved: boolean } | null>(null)
+  const dragged = useRef(false)
+  useEventListener(
+    viewport,
+    "wheel",
+    (e) => {
+      // ctrl+wheel y pinch de trackpad (llega como wheel+ctrlKey) = zoom; wheel normal = scroll nativo.
+      if (!e.ctrlKey) return
+      e.preventDefault()
+      onWheelZoom(scale * (e.deltaY < 0 ? 1.1 : 1 / 1.1))
+    },
+    { passive: false },
+  )
+  return (
+    // overflow-auto = pan nativo (scroll/arrastre) cuando el zoom desborda el viewport
+    <div
+      ref={setViewport}
+      data-slot="lightbox-viewport"
+      className="max-h-[80dvh] max-w-full overflow-auto rounded-lg shadow-xl sm:max-w-[90vw]"
+      onPointerDown={(e) => {
+        dragged.current = false
+        const el = e.currentTarget
+        drag.current = {
+          x: e.clientX,
+          y: e.clientY,
+          l: el.scrollLeft,
+          t: el.scrollTop,
+          moved: false,
+        }
+      }}
+      onPointerMove={(e) => {
+        const d = drag.current
+        if (!d) return
+        const dx = e.clientX - d.x
+        const dy = e.clientY - d.y
+        if (Math.abs(dx) + Math.abs(dy) > 3) d.moved = true
+        e.currentTarget.scrollLeft = d.l - dx
+        e.currentTarget.scrollTop = d.t - dy
+      }}
+      onPointerUp={() => {
+        dragged.current = drag.current?.moved ?? false
+        drag.current = null
+      }}
+    >
+      <button
+        type="button"
+        aria-label={fitted ? "Ver al tamaño original" : "Ajustar al encuadre"}
+        onClick={(e) => {
+          if (e.detail === 0 || !dragged.current) onToggleZoom()
+          dragged.current = false
+        }}
+        className={fitted ? "block cursor-zoom-in" : "block cursor-zoom-out"}
+      >
+        {/* key remonta el img para que onError corresponda al src actual. */}
+        <img
+          key={image.src}
+          src={image.src}
+          alt={image.alt ?? ""}
+          onError={onError}
+          onLoad={(e) => {
+            const { naturalWidth: w, naturalHeight: h } = e.currentTarget
+            if (w && h) onLoad(w, h)
+          }}
+          style={naturalWidth ? { width: naturalWidth * scale } : undefined}
+          className={
+            naturalWidth
+              ? "h-auto max-w-none"
+              : "h-auto max-h-[90dvh] w-full max-w-full object-contain sm:w-auto sm:max-w-[90vw]"
+          }
+        />
+      </button>
+    </div>
+  )
+}
+
 export function EditorLightbox({
   images,
   index,
@@ -73,10 +206,7 @@ export function EditorLightbox({
     zoom: number | null
     nat: { w: number; h: number } | null
   } | null>(null)
-  const [viewport, setViewport] = useState<HTMLDivElement | null>(null)
   const touchStartX = useRef<number | null>(null)
-  const drag = useRef<{ x: number; y: number; l: number; t: number; moved: boolean } | null>(null)
-  const dragged = useRef(false)
   // Roto es por-src, no un booleano que se resetea con un effect: al cambiar de imagen, la
   // pregunta es si ESTA imagen falló. El <img> ya se remonta por key={src}.
   // ponytail: una imagen rota no reintenta al reabrirse salvo que el src cambie.
@@ -165,17 +295,6 @@ export function EditorLightbox({
     },
     { enabled: open },
   )
-  useEventListener(
-    viewport,
-    "wheel",
-    (e) => {
-      // ctrl+wheel y pinch de trackpad (llega como wheel+ctrlKey) = zoom; wheel normal = scroll nativo.
-      if (!e.ctrlKey) return
-      e.preventDefault()
-      setZoom(scale * (e.deltaY < 0 ? 1.1 : 1 / 1.1))
-    },
-    { passive: false },
-  )
 
   const onTouchStart = (e: React.TouchEvent) => {
     // SAFETY: React.TouchEvent ya tipa touches/changedTouches (TouchList de DOM); clientX sale
@@ -248,59 +367,16 @@ export function EditorLightbox({
                 <span className="text-sm">{current.alt || "Imagen no disponible"}</span>
               </div>
             ) : (
-              // overflow-auto = pan nativo (scroll/arrastre) cuando el zoom desborda el viewport
-              <div
-                ref={setViewport}
-                data-slot="lightbox-viewport"
-                className="max-h-[80dvh] max-w-full overflow-auto rounded-lg shadow-xl sm:max-w-[90vw]"
-                onPointerDown={(e) => {
-                  dragged.current = false
-                  const el = e.currentTarget
-                  drag.current = {
-                    x: e.clientX,
-                    y: e.clientY,
-                    l: el.scrollLeft,
-                    t: el.scrollTop,
-                    moved: false,
-                  }
-                }}
-                onPointerMove={(e) => {
-                  const d = drag.current
-                  if (!d) return
-                  const dx = e.clientX - d.x
-                  const dy = e.clientY - d.y
-                  if (Math.abs(dx) + Math.abs(dy) > 3) d.moved = true
-                  e.currentTarget.scrollLeft = d.l - dx
-                  e.currentTarget.scrollTop = d.t - dy
-                }}
-                onPointerUp={() => {
-                  dragged.current = drag.current?.moved ?? false
-                  drag.current = null
-                }}
-              >
-                {/* key forces remount on src change so onError resets correctly */}
-                <img
-                  key={current.src}
-                  src={current.src}
-                  alt={current.alt ?? ""}
-                  onError={() => setBrokenSrc(current.src)}
-                  onLoad={(e) => {
-                    const { naturalWidth: w, naturalHeight: h } = e.currentTarget
-                    if (w && h) patch({ nat: { w, h } })
-                  }}
-                  onClick={() => {
-                    if (dragged.current) dragged.current = false
-                    else toggleZoom()
-                  }}
-                  style={nat ? { width: nat.w * scale } : undefined}
-                  // Sin nat (aún cargando) cae al tope CSS; con nat el ancho es explícito.
-                  className={
-                    nat
-                      ? `h-auto max-w-none ${zoom == null ? "cursor-zoom-in" : "cursor-zoom-out"}`
-                      : "h-auto max-h-[90dvh] w-full max-w-full object-contain sm:w-auto sm:max-w-[90vw]"
-                  }
-                />
-              </div>
+              <LightboxViewport
+                image={current}
+                scale={scale}
+                naturalWidth={nat?.w}
+                fitted={zoom == null}
+                onWheelZoom={setZoom}
+                onToggleZoom={toggleZoom}
+                onLoad={(w, h) => patch({ nat: { w, h } })}
+                onError={() => setBrokenSrc(current.src)}
+              />
             )}
             {current.alt && !broken && (
               <p className="max-w-full text-center text-sm text-fg-secondary sm:max-w-[90vw]">
@@ -309,31 +385,14 @@ export function EditorLightbox({
             )}
           </div>
 
-          {/* Toolbar */}
           {!broken && (
-            <TooltipProvider>
-              <div className="absolute bottom-4 left-1/2 flex -translate-x-1/2 items-center gap-0.5 rounded-pill bg-muted/80 p-1 backdrop-blur">
-                <ToolButton label="Alejar" kbd="-" onClick={() => zoomBy(-ZOOM_STEP)}>
-                  <Minus />
-                </ToolButton>
-                <span className="mono-dim w-12 text-center text-xs">
-                  {Math.round(scale * 100)}%
-                </span>
-                <ToolButton label="Acercar" kbd="+" onClick={() => zoomBy(ZOOM_STEP)}>
-                  <Plus />
-                </ToolButton>
-                <ToolButton label="Ajustar" kbd="0" onClick={() => setZoom(null)}>
-                  <Maximize />
-                </ToolButton>
-                <span className="mx-1 h-4 w-px bg-border" />
-                <ToolButton label="Descargar" kbd="D" onClick={download}>
-                  <Download />
-                </ToolButton>
-                <ToolButton label="Copiar" kbd="C" onClick={copy}>
-                  <Copy />
-                </ToolButton>
-              </div>
-            </TooltipProvider>
+            <LightboxToolbar
+              scale={scale}
+              onZoom={zoomBy}
+              onFit={() => setZoom(null)}
+              onDownload={download}
+              onCopy={copy}
+            />
           )}
 
           {/* Navegación: en mobile se navega con swipe, los chevrons se esconden. */}
