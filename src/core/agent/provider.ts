@@ -172,18 +172,21 @@ function modelsRequest(c: ProviderConfig): [string, Record<string, string>] {
 }
 
 const num = (x: unknown) => {
+  if (typeof x !== "number" && (typeof x !== "string" || !x.trim())) return undefined
   const v = Number(x)
-  return x != null && x !== "" && Number.isFinite(v) && v >= 0 ? v : undefined
+  return Number.isFinite(v) && v >= 0 ? v : undefined
 }
 
 // Cada API usa sus nombres: OpenAI/OpenRouter `created`, Anthropic `created_at`; contexto en
 // `context_length` (OpenRouter) o `max_input_tokens` (Anthropic); precios por token (OpenRouter).
 // Ollama: `created` es la fecha del archivo local, no del lanzamiento → se ignora.
-function parseInfo(m: Record<string, any>, dated: boolean): Info | undefined {
+function parseInfo(m: Record<string, unknown>, dated: boolean): Info | undefined {
   const info: Info = {}
-  const created = dated ? (num(m.created) ?? num(Date.parse(m.created_at) / 1000)) : undefined
+  const createdAt = typeof m.created_at === "string" ? Date.parse(m.created_at) / 1000 : undefined
+  const created = dated ? (num(m.created) ?? num(createdAt)) : undefined
   const context = num(m.context_length) ?? num(m.max_input_tokens)
-  const [pIn, pOut] = [num(m.pricing?.prompt), num(m.pricing?.completion)]
+  const pricing = isObj(m.pricing) ? m.pricing : undefined
+  const [pIn, pOut] = [num(pricing?.prompt), num(pricing?.completion)]
   if (created != null) info.created = created
   if (context != null) info.context = context
   if (pIn != null && pOut != null) info.price = [pIn * 1e6, pOut * 1e6]
@@ -199,9 +202,17 @@ export async function fetchModels(
   const res = await f(url, { headers })
   const text = await res.text()
   if (!res.ok) throw new Error(`${res.status} ${text.slice(0, 300)}`)
-  const data = JSON.parse(text)?.data
-  if (!Array.isArray(data)) throw new Error("Respuesta inesperada de /models")
-  return data.map((m: Record<string, any>) => {
+  let payload: unknown
+  try {
+    payload = JSON.parse(text)
+  } catch (cause) {
+    throw new Error("Respuesta inesperada de /models", { cause })
+  }
+  if (!isObj(payload) || !Array.isArray(payload.data))
+    throw new Error("Respuesta inesperada de /models")
+  return payload.data.map((m: unknown) => {
+    if (!isObj(m) || typeof m.id !== "string" || !m.id.trim())
+      throw new Error("Respuesta inesperada de /models")
     const info = parseInfo(m, c.preset !== "ollama")
     return { id: m.id, ...(info && { info }) }
   })

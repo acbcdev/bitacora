@@ -165,3 +165,15 @@ test("withoutProvider: borrar el Proveedor activo suelta el modelo activo", () =
   expect(withoutProvider(s, "p1")).toEqual({ providers: [], active: null })
   expect(resolveActive(withoutProvider(s, "p1"))).toBeNull()
 })
+
+test.each([
+  ["JSON inválido", "<html>"],
+  ["sin lista de modelos", { data: {} }],
+  ["modelo nulo", { data: [null] }],
+  ["id no textual", { data: [{ id: 42 }] }],
+  ["id vacío", { data: [{ id: " " }] }],
+])("fetchModels: rechaza una respuesta 200 con %s", async (_, body) => {
+  await expect(fetchModels(prov(), () => json(body))).rejects.toThrow(
+    "Respuesta inesperada de /models",
+  )
+})
