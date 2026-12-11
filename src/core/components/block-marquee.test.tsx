@@ -137,3 +137,20 @@ test("contenido fuera del área de la nota (footer) conserva la selección nativ
   fireEvent.mouseMove(host, { clientX: 50, clientY: 10 })
   expect(range(view)).toBeNull()
 })
+
+test("cerrar la nota al soltar el drag no intercepta el siguiente click", async () => {
+  const { host, unmount } = await setup()
+  fireEvent.mouseDown(host, { clientX: -40, clientY: 30 })
+  fireEvent.mouseMove(host, { clientX: 50, clientY: 60 })
+  fireEvent.mouseUp(host)
+  unmount()
+
+  const click = vi.fn()
+  document.body.addEventListener("click", click)
+  try {
+    fireEvent.click(document.body)
+    expect(click).toHaveBeenCalledOnce()
+  } finally {
+    document.body.removeEventListener("click", click)
+  }
+})
