@@ -11,7 +11,7 @@ import { useKey } from "@/core/lib/hooks/use-key"
 // Dropdown `absolute` en el mismo árbol del modal: scroll con max-h estático, clicable sin
 // parches de pointer-events, y abre con focus/click simples (ADR 0016).
 
-export const DOT_COLORS = [
+const DOT_COLORS = [
   "#60a5fa",
   "#a78bfa",
   "#f472b6",
@@ -26,7 +26,7 @@ export const DOT_COLORS = [
   "#14b8a6",
 ]
 
-export function dotColor(value: string) {
+function dotColor(value: string) {
   let h = 0
   for (let i = 0; i < value.length; i++) h = (h * 31 + value.charCodeAt(i)) >>> 0
   return DOT_COLORS[h % DOT_COLORS.length]
@@ -66,7 +66,6 @@ export function FieldPill({
   const [open, setOpen] = useState(false)
   const [highlight, setHighlight] = useState(0)
   const rootRef = useRef<HTMLDivElement>(null)
-  const inputRef = useRef<HTMLInputElement>(null)
   // Búsqueda interna, separada del valor confirmado (value): mientras se tipea, el input
   // muestra y filtra por esto; confirmar (elegir/crear) la limpia. Nunca es un valor a mostrar:
   // cerrar sin confirmar (Escape) la descarta, confirmar la manda a value.
@@ -159,110 +158,130 @@ export function FieldPill({
   }
 
   const hasValue = !!value.trim()
-  const optionId = (i: number) => `${id}-option-${i}`
 
   return (
     // Con el dropdown abierto la raíz crea su propio stacking context: si no, el footer
     // (hermano posterior con background) pintaba encima del popup pese a su z-50.
     <div ref={rootRef} className={cn("relative min-w-0", open && "z-10", className)}>
       {/* Todo el pill (ícono incluido) enfoca el input y abre: el ícono es parte del trigger. */}
-      <div
-        className={PILL}
-        onMouseDown={(e) => {
-          if (e.target === inputRef.current) return
-          e.preventDefault()
-          inputRef.current?.focus()
-          setOpen(true)
-        }}
-      >
+      <label htmlFor={id} className={PILL}>
         {/* Un solo <input> en los dos estados: muestra el valor confirmado o la búsqueda en curso. */}
         <span className="flex min-w-0 flex-1 items-center gap-1">
           <span className="shrink-0 text-muted-foreground [&_svg]:size-3.5">{icon}</span>
           <input
-            ref={inputRef}
             id={id}
             value={shown}
             onChange={(e) => setSearch(e.target.value)}
             onFocus={() => setOpen(true)}
+            onClick={() => setOpen(true)}
             onKeyDown={onKeyDown}
             placeholder={editing ? placeholder : hasValue ? undefined : placeholder}
             aria-label={placeholder}
             role="combobox"
             aria-expanded={open}
             aria-controls={`${id}-listbox`}
-            aria-activedescendant={open && matches.length > 0 ? optionId(highlight) : undefined}
+            aria-activedescendant={open && matches.length > 0 ? optionId(id, highlight) : undefined}
             autoComplete="off"
             className="field-sizing-content max-w-40 min-w-0 truncate bg-transparent text-sm outline-none placeholder:text-muted-foreground/70 max-md:text-md"
           />
         </span>
-      </div>
+      </label>
 
       {open && (
-        <ul
-          id={`${id}-listbox`}
-          role="listbox"
-          className="absolute top-[calc(100%+6px)] left-0 z-50 max-h-72 w-max min-w-48 overflow-y-auto overscroll-contain rounded-menu bg-popover p-1 text-popover-foreground shadow-md ring-1 ring-foreground/10"
-        >
-          {!q && (
-            <li className="px-2 py-1.5 text-xs text-muted-foreground" aria-hidden>
-              Escribí para buscar o crear
-            </li>
-          )}
-          {matches.length === 0 ? (
-            q ? (
-              // Búsqueda sin matches: ofrecer crear el valor nuevo (el Enter ya lo hace).
-              <li role="none">
-                <button
-                  type="button"
-                  role="option"
-                  aria-selected={false}
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => {
-                    onChange(shown.trim())
-                    setSearch(null)
-                    setOpen(false)
-                  }}
-                  className="flex w-full items-center gap-2 rounded-menu-item px-1.5 py-1 text-left text-sm whitespace-nowrap"
-                >
-                  <span
-                    aria-hidden
-                    className="size-[7px] shrink-0 rounded-dot"
-                    style={{ background: dotColor(shown.trim()) }}
-                  />
-                  Crear “{shown.trim()}”
-                </button>
-              </li>
-            ) : (
-              <li className="w-full py-2 text-center text-sm text-muted-foreground">
-                Sin resultados
-              </li>
-            )
-          ) : (
-            matches.map((option, i) => (
-              <li key={option} role="none">
-                <button
-                  id={optionId(i)}
-                  type="button"
-                  role="option"
-                  aria-selected={option === value.trim()}
-                  // preventDefault evita que el mousedown le quite el foco al input.
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => pick(option)}
-                  onPointerMove={() => setHighlight(i)}
-                  className={cn(
-                    "flex w-full items-center gap-2 rounded-menu-item px-1.5 py-1 text-left text-sm whitespace-nowrap",
-                    i === highlight && "bg-accent text-accent-foreground",
-                  )}
-                >
-                  {/* El dot de color es la identidad del valor; sólo vive en la lista. */}
-                  <ValueDot value={option} />
-                  {option}
-                </button>
-              </li>
-            ))
-          )}
-        </ul>
+        <FieldOptions
+          id={id}
+          query={q}
+          matches={matches}
+          highlight={highlight}
+          value={value}
+          candidate={shown.trim()}
+          onPick={pick}
+          onHighlight={setHighlight}
+        />
       )}
     </div>
+  )
+}
+
+const optionId = (id: string, i: number) => `${id}-option-${i}`
+
+function FieldOptions({
+  id,
+  query,
+  matches,
+  highlight,
+  value,
+  candidate,
+  onPick,
+  onHighlight,
+}: {
+  id: string
+  query: string
+  matches: string[]
+  highlight: number
+  value: string
+  candidate: string
+  onPick: (value: string) => void
+  onHighlight: (index: number) => void
+}) {
+  return (
+    <ul
+      id={`${id}-listbox`}
+      role="listbox"
+      className="absolute top-[calc(100%+6px)] left-0 z-50 max-h-72 w-max min-w-48 overflow-y-auto overscroll-contain rounded-menu bg-popover p-1 text-popover-foreground shadow-md ring-1 ring-foreground/10"
+    >
+      {!query && (
+        <li className="px-2 py-1.5 text-xs text-muted-foreground" aria-hidden>
+          Escribí para buscar o crear
+        </li>
+      )}
+      {matches.length === 0 ? (
+        query ? (
+          // Búsqueda sin matches: ofrecer crear el valor nuevo (el Enter ya lo hace).
+          <li role="none">
+            <button
+              type="button"
+              role="option"
+              aria-selected={false}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => onPick(candidate)}
+              className="flex w-full items-center gap-2 rounded-menu-item px-1.5 py-1 text-left text-sm whitespace-nowrap"
+            >
+              <span
+                aria-hidden
+                className="size-[7px] shrink-0 rounded-dot"
+                style={{ background: dotColor(candidate) }}
+              />
+              Crear “{candidate}”
+            </button>
+          </li>
+        ) : (
+          <li className="w-full py-2 text-center text-sm text-muted-foreground">Sin resultados</li>
+        )
+      ) : (
+        matches.map((option, i) => (
+          <li key={option} role="none">
+            <button
+              id={optionId(id, i)}
+              type="button"
+              role="option"
+              aria-selected={option === value.trim()}
+              // preventDefault evita que el mousedown le quite el foco al input.
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => onPick(option)}
+              onPointerMove={() => onHighlight(i)}
+              className={cn(
+                "flex w-full items-center gap-2 rounded-menu-item px-1.5 py-1 text-left text-sm whitespace-nowrap",
+                i === highlight && "bg-accent text-accent-foreground",
+              )}
+            >
+              {/* El dot de color es la identidad del valor; sólo vive en la lista. */}
+              <ValueDot value={option} />
+              {option}
+            </button>
+          </li>
+        ))
+      )}
+    </ul>
   )
 }
