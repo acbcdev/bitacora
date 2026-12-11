@@ -5,15 +5,16 @@ import { expect, test } from "@playwright/test"
 test("escribir en una nota, recargar y el texto persiste", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("bita-storage", "local"))
 
-  await page.goto("/notebooks?new=1")
-  await page.getByPlaceholder("Nombre del notebook").fill("Smoke")
-  await page.getByRole("button", { name: "Crear notebook" }).click()
+  await page.goto("/")
+  await page.getByRole("link", { name: /Nuevo notebook/ }).click()
+  const notebookName = page.getByPlaceholder("Nombre del notebook")
+  await notebookName.fill("Smoke")
+  await notebookName.press("Enter")
   await page.getByText("Smoke").first().click()
 
   await page.getByRole("button", { name: "Nueva nota" }).click()
   const editor = page.locator(".tiptap")
-  await editor.click()
-  await page.keyboard.type("texto de smoke")
+  await editor.pressSequentially("texto de smoke")
   await expect(editor).toContainText("texto de smoke")
 
   await page.waitForTimeout(1500) // > debounce de 800 ms
