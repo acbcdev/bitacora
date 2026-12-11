@@ -154,7 +154,7 @@ export function HabitGraph({ habit, log }: { habit: Habit; log: HabitLogRow[] })
           </SelectTrigger>
           <SelectContent position="popper" align="start">
             {pages.map(({ year }, p) => (
-              <SelectItem key={p} value={String(p)}>
+              <SelectItem key={year} value={String(p)}>
                 {year}
               </SelectItem>
             ))}
@@ -187,7 +187,7 @@ export function HabitGraph({ habit, log }: { habit: Habit; log: HabitLogRow[] })
                 const inert = i < pre || i >= pre + days.length // fuera del historial: sin tooltip
                 return (
                   <span
-                    key={i}
+                    key={c.start.getTime()}
                     onMouseEnter={(e) => {
                       if (inert) return setHover(null)
                       const el = e.currentTarget

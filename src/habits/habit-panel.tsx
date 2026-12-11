@@ -229,8 +229,8 @@ export function HabitPanel({ habit, state }: { habit: Habit; state: HabitState }
           }
           const check = habit.metric === "check"
           const k = e.key
-          if (k === "ArrowLeft" && i > 0) setI(i - 1)
-          else if (k === "ArrowRight" && i < TODAY) setI(i + 1)
+          if (k === "ArrowLeft" && i > 0) setI((prev) => Math.max(0, prev - 1))
+          else if (k === "ArrowRight" && i < TODAY) setI((prev) => Math.min(TODAY, prev + 1))
           else if (k === "ArrowUp") {
             if (check) write(1)
             else nudge(step)
@@ -250,7 +250,7 @@ export function HabitPanel({ habit, state }: { habit: Habit; state: HabitState }
               label="Período anterior"
               keys="ArrowLeft"
               disabled={i === 0}
-              onClick={() => setI(i - 1)}
+              onClick={() => setI((prev) => Math.max(0, prev - 1))}
             >
               <ChevronLeft className="size-4" />
             </NavBtn>
@@ -260,7 +260,7 @@ export function HabitPanel({ habit, state }: { habit: Habit; state: HabitState }
               label="Período siguiente"
               keys="ArrowRight"
               disabled={i === TODAY}
-              onClick={() => setI(i + 1)}
+              onClick={() => setI((prev) => Math.min(TODAY, prev + 1))}
             >
               <ChevronRight className="size-4" />
             </NavBtn>
