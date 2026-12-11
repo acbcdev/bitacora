@@ -1,3 +1,4 @@
+import { PALETTE } from "@/core/components/format-palette"
 import { useCallback, useRef, useState } from "react"
 import { useKey } from "@/core/lib/hooks/use-key"
 import { BubbleMenu } from "@tiptap/react/menus"
@@ -5,7 +6,7 @@ import { PluginKey } from "@tiptap/pm/state"
 import { useEditorState } from "@tiptap/react"
 import type { Editor } from "@tiptap/react"
 import { NodeRangeSelection } from "@tiptap/extension-node-range"
-import { dimKey } from "@/core/components/block-touch"
+import { dimKey } from "@/core/components/block-drag-decoration"
 import {
   CheckIcon,
   ChevronDownIcon,
@@ -36,19 +37,6 @@ import { EDIT_SKILLS } from "@/core/agent/edit-skill"
 // grill, que lo dejaba en el menú slash/bloque) + marks inline con estado activo neutro (fondo muted + hairline, sin color de marca) y dots de color bajo los
 // botones de A/H. Color y highlight son marks oficiales (textStyle/Highlight); los attrs
 // persisten la cadena var(--p-*) y el CSS la resuelve por tema (paleta bicolor en index.css).
-
-// Paleta fija de 8, tipo Notion: cada ficha tiene su color de letra y de fondo como var() —
-// el hex concreto lo define index.css según el tema. El export .md los pierde, aceptado (ADR 0018).
-export const PALETTE = [
-  { name: "Gris", text: "var(--p-gray)", bg: "var(--p-gray-hl)" },
-  { name: "Marrón", text: "var(--p-brown)", bg: "var(--p-brown-hl)" },
-  { name: "Naranja", text: "var(--p-orange)", bg: "var(--p-orange-hl)" },
-  { name: "Amarillo", text: "var(--p-yellow)", bg: "var(--p-yellow-hl)" },
-  { name: "Verde", text: "var(--p-green)", bg: "var(--p-green-hl)" },
-  { name: "Azul", text: "var(--p-blue)", bg: "var(--p-blue-hl)" },
-  { name: "Violeta", text: "var(--p-violet)", bg: "var(--p-violet-hl)" },
-  { name: "Rojo", text: "var(--p-red)", bg: "var(--p-red-hl)" },
-] as const
 
 // Constante de módulo: BubbleMenu despacha un meta-transaction si cambia el objeto options
 // (identidad), así que un literal en JSX re-dispachearía en cada render del editor.
@@ -259,6 +247,140 @@ function ColorPopover({
   )
 }
 
+function FormatToggles({
+  editor,
+  active,
+  colorOpen,
+  setColorOpen,
+  highlightOpen,
+  setHighlightOpen,
+  popoverOpen,
+  pick,
+}: {
+  editor: Editor
+  active: {
+    bold: boolean
+    italic: boolean
+    strike: boolean
+    code: boolean
+    color: string | null
+    highlight: string | null
+  }
+  colorOpen: boolean
+  setColorOpen: (open: boolean) => void
+  highlightOpen: boolean
+  setHighlightOpen: (open: boolean) => void
+  popoverOpen: React.RefObject<boolean>
+  pick: (kind: "color" | "highlight", index: number) => void
+}) {
+  return (
+    <>
+      <button
+        type="button"
+        className={btnCls}
+        data-state={active.bold ? "on" : "off"}
+        aria-label="Bold"
+        title="Bold (mod+shift+b)"
+        onMouseDown={preventFocus}
+        onClick={() => editor.chain().focus().toggleBold().run()}
+      >
+        <span className="text-base leading-none font-bold">B</span>
+      </button>
+      <button
+        type="button"
+        className={btnCls}
+        data-state={active.italic ? "on" : "off"}
+        aria-label="Itálica"
+        title="Itálica (mod+i)"
+        onMouseDown={preventFocus}
+        onClick={() => editor.chain().focus().toggleItalic().run()}
+      >
+        <span className="font-serif text-base leading-none italic">I</span>
+      </button>
+      <button
+        type="button"
+        className={btnCls}
+        data-state={active.strike ? "on" : "off"}
+        aria-label="Tachado"
+        title="Tachado (mod+shift+x)"
+        onMouseDown={preventFocus}
+        onClick={() => editor.chain().focus().toggleStrike().run()}
+      >
+        <span className="text-base leading-none font-bold line-through decoration-2">S</span>
+      </button>
+      <button
+        type="button"
+        className={btnCls}
+        data-state={active.code ? "on" : "off"}
+        aria-label="Código inline"
+        title="Código (mod+e)"
+        onMouseDown={preventFocus}
+        onClick={() => editor.chain().focus().toggleCode().run()}
+      >
+        <CodeIcon />
+      </button>
+      <Sep />
+      <ColorPopover
+        kind="color"
+        active={active.color}
+        open={colorOpen}
+        onOpenChange={setColorOpen}
+        onPick={pick}
+        onClear={() => editor.chain().focus().unsetColor().run()}
+        popoverOpen={popoverOpen}
+      >
+        <button
+          type="button"
+          className={cn(btnCls, "flex w-auto items-center gap-0.5 px-1.5")}
+          aria-label="Color de letra"
+          title="Color de letra"
+          onMouseDown={preventFocus}
+        >
+          <span className="relative grid size-4 place-items-center">
+            <span className="text-base leading-none font-extrabold">A</span>
+            {active.color && <ColorDot color={active.color} />}
+          </span>
+          <ChevronDownIcon size={11} className="text-muted-foreground" />
+        </button>
+      </ColorPopover>
+      <ColorPopover
+        kind="highlight"
+        active={active.highlight}
+        open={highlightOpen}
+        onOpenChange={setHighlightOpen}
+        onPick={pick}
+        onClear={() => editor.chain().focus().unsetHighlight().run()}
+        popoverOpen={popoverOpen}
+      >
+        <button
+          type="button"
+          className={cn(btnCls, "flex w-auto items-center gap-0.5 px-1.5")}
+          aria-label="Resaltado"
+          title="Resaltado (mod+shift+h)"
+          onMouseDown={preventFocus}
+        >
+          <span className="relative grid size-4 place-items-center">
+            <HighlighterIcon />
+            {active.highlight && <ColorDot color={active.highlight} />}
+          </span>
+          <ChevronDownIcon size={11} className="text-muted-foreground" />
+        </button>
+      </ColorPopover>
+      <Sep />
+      <button
+        type="button"
+        className={btnCls}
+        aria-label="Limpiar formato"
+        title="Limpiar formato (mod+\)"
+        onMouseDown={preventFocus}
+        onClick={() => editor.chain().focus().unsetAllMarks().run()}
+      >
+        <XIcon />
+      </button>
+    </>
+  )
+}
+
 export function FormatBubbleMenu({ editor, runAi }: { editor: Editor; runAi: RunAiEdit }) {
   // El estado activo de cada control sale de editor.isActive, leído por transacción.
   const active = useEditorState({
@@ -367,113 +489,6 @@ export function FormatBubbleMenu({ editor, runAi }: { editor: Editor; runAi: Run
     setTurnOpen(false)
   }
 
-  const toggles = (
-    <>
-      <button
-        type="button"
-        className={btnCls}
-        data-state={active.bold ? "on" : "off"}
-        aria-label="Bold"
-        title="Bold (mod+shift+b)"
-        onMouseDown={preventFocus}
-        onClick={() => editor.chain().focus().toggleBold().run()}
-      >
-        <span className="text-base leading-none font-bold">B</span>
-      </button>
-      <button
-        type="button"
-        className={btnCls}
-        data-state={active.italic ? "on" : "off"}
-        aria-label="Itálica"
-        title="Itálica (mod+i)"
-        onMouseDown={preventFocus}
-        onClick={() => editor.chain().focus().toggleItalic().run()}
-      >
-        <span className="font-serif text-base leading-none italic">I</span>
-      </button>
-      <button
-        type="button"
-        className={btnCls}
-        data-state={active.strike ? "on" : "off"}
-        aria-label="Tachado"
-        title="Tachado (mod+shift+x)"
-        onMouseDown={preventFocus}
-        onClick={() => editor.chain().focus().toggleStrike().run()}
-      >
-        <span className="text-base leading-none font-bold line-through decoration-2">S</span>
-      </button>
-      <button
-        type="button"
-        className={btnCls}
-        data-state={active.code ? "on" : "off"}
-        aria-label="Código inline"
-        title="Código (mod+e)"
-        onMouseDown={preventFocus}
-        onClick={() => editor.chain().focus().toggleCode().run()}
-      >
-        <CodeIcon />
-      </button>
-      <Sep />
-      <ColorPopover
-        kind="color"
-        active={active.color}
-        open={colorOpen}
-        onOpenChange={setColorOpen}
-        onPick={pick}
-        onClear={() => editor.chain().focus().unsetColor().run()}
-        popoverOpen={popoverOpen}
-      >
-        <button
-          type="button"
-          className={cn(btnCls, "flex w-auto items-center gap-0.5 px-1.5")}
-          aria-label="Color de letra"
-          title="Color de letra"
-          onMouseDown={preventFocus}
-        >
-          <span className="relative grid size-4 place-items-center">
-            <span className="text-base leading-none font-extrabold">A</span>
-            {active.color && <ColorDot color={active.color} />}
-          </span>
-          <ChevronDownIcon size={11} className="text-muted-foreground" />
-        </button>
-      </ColorPopover>
-      <ColorPopover
-        kind="highlight"
-        active={active.highlight}
-        open={highlightOpen}
-        onOpenChange={setHighlightOpen}
-        onPick={pick}
-        onClear={() => editor.chain().focus().unsetHighlight().run()}
-        popoverOpen={popoverOpen}
-      >
-        <button
-          type="button"
-          className={cn(btnCls, "flex w-auto items-center gap-0.5 px-1.5")}
-          aria-label="Resaltado"
-          title="Resaltado (mod+shift+h)"
-          onMouseDown={preventFocus}
-        >
-          <span className="relative grid size-4 place-items-center">
-            <HighlighterIcon />
-            {active.highlight && <ColorDot color={active.highlight} />}
-          </span>
-          <ChevronDownIcon size={11} className="text-muted-foreground" />
-        </button>
-      </ColorPopover>
-      <Sep />
-      <button
-        type="button"
-        className={btnCls}
-        aria-label="Limpiar formato"
-        title="Limpiar formato (mod+\)"
-        onMouseDown={preventFocus}
-        onClick={() => editor.chain().focus().unsetAllMarks().run()}
-      >
-        <XIcon />
-      </button>
-    </>
-  )
-
   return (
     <BubbleMenu
       editor={editor}
@@ -488,6 +503,8 @@ export function FormatBubbleMenu({ editor, runAi }: { editor: Editor; runAi: Run
     >
       {/* mousedown → preventDefault: el bubble nunca roba la selección (AC transversal). */}
       <div
+        role="group"
+        aria-label="Formato de texto"
         onMouseDown={preventFocus}
         data-testid="bubble-menu"
         className="flex items-center gap-0.5 rounded-pill border border-border bg-popover p-1 shadow-md"
@@ -586,7 +603,16 @@ export function FormatBubbleMenu({ editor, runAi }: { editor: Editor; runAi: Run
           </PopoverContent>
         </Popover>
         <Sep />
-        {toggles}
+        <FormatToggles
+          editor={editor}
+          active={active}
+          colorOpen={colorOpen}
+          setColorOpen={setColorOpen}
+          highlightOpen={highlightOpen}
+          setHighlightOpen={setHighlightOpen}
+          popoverOpen={popoverOpen}
+          pick={pick}
+        />
       </div>
     </BubbleMenu>
   )

@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react"
 import { GripVerticalIcon } from "lucide-react"
-import { Plugin, PluginKey } from "@tiptap/pm/state"
-import { Decoration, DecorationSet } from "@tiptap/pm/view"
+import { dimKey, dimPlugin } from "@/core/components/block-drag-decoration"
 import { useEditorState, type Editor } from "@tiptap/react"
 import type { BlockTarget } from "@/core/components/block-drag"
 import { currentBlock, dropSlots, moveBlock, selectBlockAt } from "@/core/components/block-ops"
@@ -15,27 +14,6 @@ import { trackPointer } from "@/core/lib/track-pointer"
 const HOLD_MS = 350
 const MOVE_SLOP = 8
 const EDGE = 110 // px del borde donde el drag auto-scrollea
-
-// Atenúa el bloque original mientras se arrastra. Decoración, NO `style` a mano: ProseMirror
-// observa su DOM y una mutación ajena lo hace re-renderizar el nodo (la opacidad duraba un tick).
-export const dimKey = new PluginKey<number | null>("holdDragDim")
-const dimPlugin = new Plugin<number | null>({
-  key: dimKey,
-  state: {
-    init: () => null,
-    apply: (tr, pos) => (tr.getMeta(dimKey) !== undefined ? tr.getMeta(dimKey) : pos),
-  },
-  props: {
-    decorations(state) {
-      const pos = dimKey.getState(state)
-      const node = pos == null ? null : state.doc.nodeAt(pos)
-      if (pos == null || !node) return null
-      return DecorationSet.create(state.doc, [
-        Decoration.node(pos, pos + node.nodeSize, { style: "opacity: 0.25" }),
-      ])
-    },
-  },
-})
 
 function useHoldDrag(
   editor: Editor,
@@ -230,7 +208,8 @@ function useHoldDrag(
 
 // Desktop: solo el gesto (las acciones viven en el gutter).
 export function BlockHoldDrag({ editor }: { editor: Editor }) {
-  return useHoldDrag(editor).line
+  const { line } = useHoldDrag(editor)
+  return <>{line}</>
 }
 
 // Acciones de bloque en touch (prototype block-actions-mobile, variante Combo). En desktop esto

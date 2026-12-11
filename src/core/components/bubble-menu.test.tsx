@@ -4,7 +4,7 @@ import { TextSelection } from "@tiptap/pm/state"
 import type { EditorView } from "@tiptap/pm/view"
 import type { Editor as TiptapEditor } from "@tiptap/react"
 import { Editor } from "@/core/components/editor"
-import { PALETTE } from "@/core/components/bubble-menu"
+import { PALETTE } from "@/core/components/format-palette"
 import type { TiptapDoc } from "@/core/types/database"
 
 // Contrato de teclado y bubble de formato (.scratch/editor-notion-ux/spec.md, historias 3 y 4;
