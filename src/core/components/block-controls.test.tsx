@@ -923,7 +923,7 @@ describe("visibilidad del asa (v2: bloque + gutter)", () => {
     // El target del mapeo es "Dos": el menú del asa (abierta desde la franja) opera sobre él.
     fireEvent.mouseMove(h, { clientX: -40, clientY: 36 })
     await waitFor(visible)
-    fireEvent.keyDown(screen.getByTestId("block-handle"), { key: "Enter" })
+    fireEvent.keyDown(screen.getByTestId("block-handle"), { key: " " })
     fireEvent.click(await screen.findByRole("menuitem", { name: /Convertir a/ }))
     fireEvent.click(await screen.findByRole("menuitem", { name: /^Heading 1/ }))
     await settle()

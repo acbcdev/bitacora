@@ -68,6 +68,11 @@ export function BlockControls({
   const { selRef, addToSel, extendToBlock } = useBlockSelection(editor, target)
   useHandleVisibility(editor, host, target, menuOpenRef)
 
+  function changeMenuOpen(open: boolean) {
+    setMenuOpen(open)
+    editor.view.dispatch(editor.view.state.tr.setMeta("lockDragHandle", open))
+  }
+
   return (
     <>
       {/* El wrapper del handle lo agrega el plugin a view.dom.parentElement (tiptap-host):
@@ -113,19 +118,12 @@ export function BlockControls({
           {/* ⋮⋮: click selecciona el bloque (node-range), Shift+click extiende, drag mueve.
               El menú lockea el handle (el plugin lo esconde al salir del editor y con el
               menú abierto el mouse viaja al portal del DropdownMenu). */}
-          <DropdownMenu
-            open={menuOpen}
-            onOpenChange={(open) => {
-              setMenuOpen(open)
-              editor.view.dispatch(editor.view.state.tr.setMeta("lockDragHandle", open))
-            }}
-          >
+          <DropdownMenu open={menuOpen} onOpenChange={changeMenuOpen}>
             {/* El trigger de Radix abre el menú en pointerdown y hace preventDefault — un
                 pointerdown cancelado suprime el drag nativo en Chromium/Firefox: el ⋮⋮
                 nunca arrastraba (abría el menú y moría). La captura corta ese handler sin
                 cancelar nada; el menú abre en click (tras un drag no hay click, así que
-                el gesto drag no dispara el menú). Enter/Space siguen abriendo vía Radix
-                (el keydown del grip burbujea al trigger). */}
+                el gesto drag no dispara el menú). El teclado abre sin modificar la selección. */}
             <DropdownMenuTrigger asChild>
               {/* inline-flex (NO contents): Radix ancla el menú al rect del trigger — un
                   span display:contents no tiene box (getBoundingClientRect = 0,0) y el
@@ -154,20 +152,21 @@ export function BlockControls({
                     setTimeout(() => editor.view.focus(), 0)
                   }}
                   onClick={(e) => {
-                    const t = target.current
-                    // Estilo explorador de archivos: click simple sobre un bloque FUERA del
-                    // set lo reemplaza; Mod+click agrega; click sobre uno ya seleccionado
-                    // conserva el set (el menú opera sobre todos).
+                    const block = target.current
                     const mod = e.metaKey || e.ctrlKey
-                    if (t && !mod && !selRef.current.some((b) => b.pos === t.pos)) {
+                    // Mod agrega; el click simple reemplaza el set solo si cae afuera.
+                    if (block && !mod && !selRef.current.some((b) => b.pos === block.pos)) {
                       selRef.current = []
                     }
-                    if (t) addToSel(t)
-                    // Mod+click = solo multi-select, sin menú (Shift ya lo hacía: la
-                    // selección se hace en mousedown; el click no existe tras el gesto).
-                    // Foco al editor: si queda en el ⋮⋮, el Esc global (editor.tsx) lo ignora.
+                    if (block) addToSel(block)
                     if (mod) return editor.view.focus()
-                    setMenuOpen((o) => !o)
+                    setMenuOpen((open) => !open)
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key !== "Enter" && e.key !== " " && e.key !== "ArrowDown") return
+                    e.preventDefault()
+                    e.stopPropagation()
+                    if (!menuOpen) changeMenuOpen(true)
                   }}
                 >
                   <GripVerticalIcon className="size-4.5" />
