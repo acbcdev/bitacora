@@ -4,12 +4,14 @@ import { Drawer as DrawerPrimitive } from "vaul"
 import { cn } from "@/core/lib/utils"
 
 function Drawer({ ...props }: React.ComponentProps<typeof DrawerPrimitive.Root>) {
-  return <DrawerPrimitive.Root data-slot="drawer" {...props} />
+  return <DrawerPrimitive.Root data-slot="drawer" handleOnly repositionInputs={false} {...props} />
 }
 
 // Drawer dentro de otro Drawer (vaul escala el de abajo en vez de cerrarlo).
 function DrawerNested({ ...props }: React.ComponentProps<typeof DrawerPrimitive.NestedRoot>) {
-  return <DrawerPrimitive.NestedRoot data-slot="drawer" {...props} />
+  return (
+    <DrawerPrimitive.NestedRoot data-slot="drawer" handleOnly repositionInputs={false} {...props} />
+  )
 }
 
 function DrawerTrigger({ ...props }: React.ComponentProps<typeof DrawerPrimitive.Trigger>) {
@@ -40,7 +42,31 @@ function DrawerOverlay({
   )
 }
 
+// Safari reduce el viewport visual, no el de layout. Medirlo directamente evita el toggle de
+// teclado de Vaul, que puede dejar `bottom` y `height` pegados si se pierde el foco durante el resize.
+function trackDrawerViewport(node: HTMLDivElement) {
+  const viewport = window.visualViewport
+  if (!viewport || node.dataset.vaulDrawerDirection !== "bottom") return
+
+  const update = () => {
+    const unzoomed = viewport.scale === 1
+    const inset = unzoomed
+      ? Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop)
+      : 0
+    node.style.setProperty("--drawer-bottom-inset", `${inset}px`)
+    node.style.setProperty("--drawer-visible-height", unzoomed ? `${viewport.height}px` : "100dvh")
+  }
+  update()
+  viewport.addEventListener("resize", update)
+  viewport.addEventListener("scroll", update)
+  return () => {
+    viewport.removeEventListener("resize", update)
+    viewport.removeEventListener("scroll", update)
+  }
+}
+
 function DrawerContent({
+  ref,
   className,
   children,
   onInteractOutside,
@@ -48,6 +74,22 @@ function DrawerContent({
   onFocusOutside,
   ...props
 }: React.ComponentProps<typeof DrawerPrimitive.Content>) {
+  const attach = React.useCallback(
+    (node: HTMLDivElement | null) => {
+      if (!node) return
+      const stop = trackDrawerViewport(node)
+      const cleanup = typeof ref === "function" ? ref(node) : undefined
+      if (ref && typeof ref !== "function") ref.current = node
+      return () => {
+        stop?.()
+        if (typeof cleanup === "function") cleanup()
+        else if (typeof ref === "function") ref(null)
+        else if (ref) ref.current = null
+      }
+    },
+    [ref],
+  )
+
   function shouldPreventDismiss(target: HTMLElement | null) {
     return !!target?.closest(
       '[data-slot="combobox-content"], [data-slot="combobox-item"], [data-slot="combobox-list"], [data-slot="popover-content"], [data-slot="select-content"]',
@@ -58,11 +100,12 @@ function DrawerContent({
     <DrawerPortal data-slot="drawer-portal">
       <DrawerOverlay />
       <DrawerPrimitive.Content
+        ref={attach}
         data-slot="drawer-content"
         // @ts-expect-error - vaul types omit this but runtime needs it for combobox portal
         disableOutsidePointerEvents={false}
         className={cn(
-          "group/drawer-content fixed z-50 flex h-auto flex-col bg-popover text-sm text-popover-foreground data-[vaul-drawer-direction=bottom]:inset-x-0 data-[vaul-drawer-direction=bottom]:bottom-0 data-[vaul-drawer-direction=bottom]:mt-24 data-[vaul-drawer-direction=bottom]:max-h-[95dvh] data-[vaul-drawer-direction=bottom]:rounded-t-xl data-[vaul-drawer-direction=bottom]:border-t data-[vaul-drawer-direction=left]:inset-y-0 data-[vaul-drawer-direction=left]:left-0 data-[vaul-drawer-direction=left]:w-3/4 data-[vaul-drawer-direction=left]:rounded-r-xl data-[vaul-drawer-direction=left]:border-r data-[vaul-drawer-direction=right]:inset-y-0 data-[vaul-drawer-direction=right]:right-0 data-[vaul-drawer-direction=right]:w-3/4 data-[vaul-drawer-direction=right]:rounded-l-xl data-[vaul-drawer-direction=right]:border-l data-[vaul-drawer-direction=top]:inset-x-0 data-[vaul-drawer-direction=top]:top-0 data-[vaul-drawer-direction=top]:mb-24 data-[vaul-drawer-direction=top]:max-h-[90dvh] data-[vaul-drawer-direction=top]:rounded-b-xl data-[vaul-drawer-direction=top]:border-b data-[vaul-drawer-direction=left]:sm:max-w-sm data-[vaul-drawer-direction=right]:sm:max-w-sm",
+          "group/drawer-content fixed z-50 flex h-auto flex-col touch-auto! bg-popover text-sm text-popover-foreground data-[vaul-drawer-direction=bottom]:inset-x-0 data-[vaul-drawer-direction=bottom]:bottom-[var(--drawer-bottom-inset,0px)] data-[vaul-drawer-direction=bottom]:mt-24 data-[vaul-drawer-direction=bottom]:max-h-[min(95dvh,calc(var(--drawer-visible-height,100dvh)*0.95))] data-[vaul-drawer-direction=bottom]:rounded-t-xl data-[vaul-drawer-direction=bottom]:border-t data-[vaul-drawer-direction=left]:inset-y-0 data-[vaul-drawer-direction=left]:left-0 data-[vaul-drawer-direction=left]:w-3/4 data-[vaul-drawer-direction=left]:rounded-r-xl data-[vaul-drawer-direction=left]:border-r data-[vaul-drawer-direction=right]:inset-y-0 data-[vaul-drawer-direction=right]:right-0 data-[vaul-drawer-direction=right]:w-3/4 data-[vaul-drawer-direction=right]:rounded-l-xl data-[vaul-drawer-direction=right]:border-l data-[vaul-drawer-direction=top]:inset-x-0 data-[vaul-drawer-direction=top]:top-0 data-[vaul-drawer-direction=top]:mb-24 data-[vaul-drawer-direction=top]:max-h-[90dvh] data-[vaul-drawer-direction=top]:rounded-b-xl data-[vaul-drawer-direction=top]:border-b data-[vaul-drawer-direction=left]:sm:max-w-sm data-[vaul-drawer-direction=right]:sm:max-w-sm",
           className,
         )}
         {...props}
@@ -88,7 +131,11 @@ function DrawerContent({
           onInteractOutside?.(event as never)
         }}
       >
-        <div className="mx-auto mt-4 hidden h-1 w-[100px] shrink-0 rounded-dot bg-muted group-data-[vaul-drawer-direction=bottom]/drawer-content:block" />
+        {/* Vaul inyecta touch-action:none en el drawer entero. Reservar el gesto para el asa
+            deja el pan y la selección de texto nativos en el resto del contenido. */}
+        <DrawerPrimitive.Handle className="hidden! h-11! w-28! shrink-0 touch-none! bg-transparent! opacity-100! group-data-[vaul-drawer-direction=bottom]/drawer-content:grid! place-items-center">
+          <span className="h-1 w-25 rounded-dot bg-muted" />
+        </DrawerPrimitive.Handle>
         {children}
       </DrawerPrimitive.Content>
     </DrawerPortal>

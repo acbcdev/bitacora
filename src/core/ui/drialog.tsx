@@ -32,9 +32,6 @@ function Drialog({ children, ...props }: React.ComponentProps<typeof Dialog>) {
 // (`md:max-w-5xl` para el dialog, `max-md:max-h-*` para el alto del drawer). NO usar `sm:` (640)
 // para decidir mobile: entre 640 y 767 esto ya es Drawer y un `sm:max-w-*` encima del `inset-x-0`
 // full-bleed deja un sheet angosto pegado a la izquierda.
-//
-// ponytail: drag default de vaul. Si cerrar sin querer molesta en uso real, el upgrade es
-// <div> → <DrawerPrimitive.Handle> en drawer.tsx:53 + handleOnly acá.
 function DrialogContent({ showCloseButton, ...props }: React.ComponentProps<typeof DialogContent>) {
   const isMobile = useDrialogContext()
   // showCloseButton es de DialogContent: reenviarlo a DrawerContent lo deja como atributo suelto.

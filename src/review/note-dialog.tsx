@@ -118,14 +118,10 @@ export function NoteDialog({
           e.preventDefault()
           scroller.current?.focus()
         }}
-        // El `!` no es pereza: el 80vh de DrawerContent compila a clase + selector de atributo
-        // (`[data-vaul-drawer-direction=bottom]`, especificidad 0,2,0) y le gana a una media query
-        // pelada (0,1,0) — y twMerge no las ve en conflicto. Acá el alto es superficie de lectura:
-        // hay que llegar al final para que el gate deje marcar leído, así que el 20% muerto molesta.
-        className="flex gap-0 overflow-hidden p-0 max-md:max-h-[95dvh]! md:h-[85vh] md:max-w-5xl"
+        className="flex gap-0 overflow-hidden p-0 md:h-[85vh] md:max-w-5xl"
       >
-        <div className="flex min-w-0 flex-1 flex-col">
-          {/* Sin X: cerrar es Esc o click afuera (swipe hacia abajo en mobile). Expand a la
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          {/* Sin X: cerrar es Esc o click afuera (deslizar el asa en mobile). Expand a la
             izquierda, acciones a la derecha.
             Barra en flujo (no absolute) para que el scrollbar del contenido arranque debajo y no
             pase por encima de los botones. */}
@@ -150,7 +146,7 @@ export function NoteDialog({
           <div
             ref={scroller}
             tabIndex={-1}
-            className="min-h-0 flex-1 overflow-y-auto px-5 pt-4 pb-8 focus:outline-none sm:px-12 sm:pt-6 sm:pb-10"
+            className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pt-4 pb-8 focus:outline-none sm:px-12 sm:pt-6 sm:pb-10"
           >
             <div className="mx-auto flex min-h-full max-w-2xl flex-col">
               <p className="eyebrow mb-4 flex items-center gap-1.5">
