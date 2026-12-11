@@ -1,3 +1,4 @@
+import { mapConcurrent } from "@/core/lib/map-concurrent"
 import { useState } from "react"
 import { AlertTriangle, Cloud, HardDrive } from "lucide-react"
 import { Button } from "@/core/ui/button"
@@ -170,30 +171,29 @@ export function ExportPage() {
     setState("busy")
     const snap = await store.snapshot()
     const total = snap.notes.length
-    const content = new Map<string, unknown>()
     let done = 0
-    const queue = [...snap.notes]
     // 8 en paralelo: ~1.500 notas en serie serían minutos de round-trips.
-    await Promise.all(
-      Array.from({ length: 8 }, async () => {
-        for (let ref = queue.shift(); ref; ref = queue.shift()) {
-          content.set(ref.id, (await store.note(ref.id)).content)
-          setN([++done, total])
-        }
-      }),
-    )
+    const notes = await mapConcurrent(snap.notes, 8, async (ref) => {
+      const { content } = await store.note(ref.id)
+      setN([++done, total])
+      return { ...ref, content }
+    })
     const out = {
       exportedAt: new Date().toISOString(),
       ...snap,
-      notes: snap.notes.map((r) => ({ ...r, content: content.get(r.id) })),
+      notes,
     }
-    const a = document.createElement("a")
-    a.href = URL.createObjectURL(
+    const url = URL.createObjectURL(
       new Blob([JSON.stringify(out, null, 2)], { type: "application/json" }),
     )
-    a.download = `bitacora-${new Date().toISOString().slice(0, 10)}.json`
-    a.click()
-    URL.revokeObjectURL(a.href)
+    try {
+      const a = document.createElement("a")
+      a.href = url
+      a.download = `bitacora-${new Date().toISOString().slice(0, 10)}.json`
+      a.click()
+    } finally {
+      URL.revokeObjectURL(url)
+    }
     setState("done")
   }
 
