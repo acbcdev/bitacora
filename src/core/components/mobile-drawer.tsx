@@ -72,12 +72,12 @@ export function MobileDrawer({
   return (
     <DialogPrimitive.Root open={openMobile} onOpenChange={setOpenMobile}>
       <DialogPrimitive.Portal>
-        <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/20 duration-200 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0" />
+        <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/20 animation-duration-200 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0" />
         <DialogPrimitive.Content
           aria-describedby={undefined}
           // Sin autofocus: con touch el primer foco pintaba un anillo sobre el primer grupo.
           onOpenAutoFocus={(e) => e.preventDefault()}
-          className="fixed inset-y-0 left-0 z-50 flex w-[min(20rem,85vw)] flex-col border-r bg-sidebar pt-[env(safe-area-inset-top)] text-sidebar-foreground outline-none duration-200 ease-drawer data-[state=closed]:animate-out data-[state=closed]:slide-out-to-left data-[state=open]:animate-in data-[state=open]:slide-in-from-left motion-reduce:animate-none"
+          className="fixed inset-y-0 left-0 z-50 flex w-[min(20rem,85vw)] flex-col border-r bg-sidebar pt-[env(safe-area-inset-top)] text-sidebar-foreground outline-none animation-duration-200 [animation-timing-function:var(--ease-drawer)] data-[state=closed]:animate-out data-[state=closed]:slide-out-to-left data-[state=open]:animate-in data-[state=open]:slide-in-from-left motion-reduce:animate-none"
         >
           <DialogPrimitive.Title className="sr-only">Menú</DialogPrimitive.Title>
           <div className="flex h-14 shrink-0 items-center px-4">
