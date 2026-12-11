@@ -7,7 +7,7 @@ import { getSound, playDoneSound, setSound, SOUNDS, type SoundId } from "@/habit
 
 // Escalas en index.css ([data-radius]). Smooth = default = la Forma D original. La escala se
 // repite acá para dibujar la esquina real de cada opción (24px × escala).
-export const RADII = [
+const RADII = [
   ["sharp", "Sharp", 0],
   ["slight", "Slight", 0.3],
   ["medium", "Medium", 0.6],
