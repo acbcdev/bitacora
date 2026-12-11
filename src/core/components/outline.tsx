@@ -5,7 +5,7 @@ import { useDebounced } from "@/core/lib/hooks/use-debounced"
 import { cn } from "@/core/lib/utils"
 import { Popover, PopoverContent, PopoverTrigger } from "@/core/ui/popover"
 
-type Heading = { el: HTMLElement; level: number; text: string }
+type Heading = { id: string; el: HTMLElement; level: number; text: string }
 
 // Ancho del tick y sangría del panel por nivel relativo (0 = el heading más alto presente).
 const TICK = ["w-6", "w-5", "w-4", "w-3"]
@@ -22,7 +22,7 @@ export function Outline({
   version: number
 }) {
   const [headings, setHeadings] = useState<Heading[]>([])
-  const [active, setActive] = useState(0)
+  const [lastActive, setLastActive] = useState<string | null>(null)
   const activeItem = useRef<HTMLButtonElement>(null)
   const scanned = useDebounced(version, 300)
 
@@ -33,12 +33,22 @@ export function Outline({
   useEffect(() => {
     const els = [...(host.current?.querySelectorAll<HTMLElement>("h1, h2, h3, h4") ?? [])]
     const min = Math.min(...els.map((el) => Number(el.tagName[1])))
+    // ProseMirror puede reciclar un mismo nodo de DOM para otro heading al insertar. El texto
+    // y el tag identifican el heading sin persistir ids; la ocurrencia distingue títulos repetidos.
+    const occurrences = new Map<string, number>()
     setHeadings(
-      els.map((el) => ({
-        el,
-        level: Number(el.tagName[1]) - min + 1,
-        text: el.textContent ?? "",
-      })),
+      els.map((el) => {
+        const text = el.textContent ?? ""
+        const signature = JSON.stringify([el.tagName, text])
+        const occurrence = occurrences.get(signature) ?? 0
+        occurrences.set(signature, occurrence + 1)
+        return {
+          id: `${signature}:${occurrence}`,
+          el,
+          level: Number(el.tagName[1]) - min + 1,
+          text,
+        }
+      }),
     )
   }, [host, scanned])
 
@@ -54,8 +64,8 @@ export function Outline({
           if (e.isIntersecting) visible.add(e.target)
           else visible.delete(e.target)
         }
-        const last = headings.findLastIndex((h) => visible.has(h.el))
-        if (last >= 0) setActive(last)
+        const last = headings.findLast((h) => visible.has(h.el))
+        if (last) setLastActive(last.id)
       },
       { rootMargin: "0px 0px -80% 0px" },
     )
@@ -65,6 +75,7 @@ export function Outline({
 
   // 27% de las notas tienen 0 o 1 heading: ahí el rail es chrome inútil.
   if (headings.length < 2) return null
+  const active = headings.find((h) => h.id === lastActive) ?? headings[0]
 
   const jump = (h: Heading) =>
     h.el.scrollIntoView({
@@ -88,14 +99,14 @@ export function Outline({
             </button>
           </PopoverTrigger>
           <PopoverContent align="end" className="max-h-[50vh] w-64 gap-0 overflow-y-auto p-1.5">
-            {headings.map((h, i) => (
+            {headings.map((h) => (
               <button
-                key={i}
+                key={h.id}
                 onClick={() => jump(h)}
                 className={cn(
                   "block w-full truncate rounded-sm py-2 pr-2 text-left text-sm active:bg-accent",
                   INDENT[h.level - 1],
-                  i === active ? "font-medium text-foreground" : "text-fg-secondary",
+                  h === active ? "font-medium text-foreground" : "text-fg-secondary",
                 )}
               >
                 {h.text}
@@ -125,19 +136,19 @@ export function Outline({
           className="group absolute -top-40 -right-6 flex flex-col items-end gap-1.5 py-2 pl-6 lg:-right-10 xl:-right-32 2xl:-right-36"
           onMouseEnter={() => activeItem.current?.scrollIntoView({ block: "nearest" })}
         >
-          {headings.map((h, i) => (
+          {headings.map((h) => (
             <button
-              key={i}
+              key={h.id}
               data-outline-tick
               aria-label={h.text}
-              aria-current={i === active || undefined}
+              aria-current={h === active || undefined}
               // preventDefault: clickear el rail mientras escribís no le roba el foco al editor.
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => jump(h)}
               className={cn(
                 "h-0.5 rounded-dot transition-colors",
                 TICK[h.level - 1],
-                i === active ? "bg-foreground" : "bg-muted-foreground/40",
+                h === active ? "bg-foreground" : "bg-muted-foreground/40",
               )}
             />
           ))}
@@ -146,17 +157,17 @@ export function Outline({
               `right-0` lo alinea con el rail y, al ser el único hermano posicionado, pinta arriba.
               top-0: abre desde el primer tick hacia abajo, igual que el rail. */}
           <div className="pointer-events-none absolute top-0 right-0 max-h-[70vh] w-60 overflow-y-auto rounded-md border bg-popover p-1.5 opacity-0 shadow-lg transition-opacity group-focus-within:pointer-events-auto group-focus-within:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100">
-            {headings.map((h, i) => (
+            {headings.map((h) => (
               <button
-                key={i}
-                ref={i === active ? activeItem : null}
-                aria-current={i === active || undefined}
+                key={h.id}
+                ref={h === active ? activeItem : null}
+                aria-current={h === active || undefined}
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => jump(h)}
                 className={cn(
                   "block w-full truncate rounded-sm py-1 pr-2 text-left text-sm hover:bg-accent",
                   INDENT[h.level - 1],
-                  i === active ? "font-medium text-foreground" : "text-fg-secondary",
+                  h === active ? "font-medium text-foreground" : "text-fg-secondary",
                 )}
               >
                 {h.text}

@@ -81,3 +81,20 @@ test("el activo es el último heading que reportó el IntersectionObserver", asy
   act(() => intersectionCallback?.([{ target: headings(container)[1], isIntersecting: false }]))
   expect(ticks(container)[1]).toHaveAttribute("aria-current", "true")
 })
+
+test("insertar un heading antes del activo no mueve el foco ni el indicador a otro heading", async () => {
+  const host = { current: document.createElement("div") }
+  host.current.innerHTML = DOC
+  const { container, rerender } = render(<Outline host={host} version={0} />)
+  const target = headings(host.current)[1]
+  act(() => intersectionCallback?.([{ target, isIntersecting: true }]))
+  ticks(container)[1].focus()
+
+  host.current.insertAdjacentHTML("afterbegin", "<h2>Nuevo</h2>")
+  rerender(<Outline host={host} version={1} />)
+
+  await waitFor(() => expect(ticks(container)).toHaveLength(4))
+  const dos = ticks(container).find((tick) => tick.getAttribute("aria-label") === "Dos")
+  expect(dos).toHaveFocus()
+  expect(dos).toHaveAttribute("aria-current", "true")
+})
