@@ -1,6 +1,7 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react"
 import { toast } from "sonner"
-import { IconPicker, step } from "@/notebooks/icon-picker"
+import { IconPicker } from "@/notebooks/icon-picker"
+import { step } from "@/notebooks/icon-grid-navigation"
 import { renderApp } from "@/test/harness"
 
 const { upload } = vi.hoisted(() => ({

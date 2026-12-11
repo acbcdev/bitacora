@@ -1,7 +1,9 @@
+import { step } from "@/notebooks/icon-grid-navigation"
 import { useEffect, useRef, useState } from "react"
 import { Search, Shuffle, Smile } from "lucide-react"
 import { EMOJIS, TONES, TONEABLE } from "@/notebooks/emojis"
-import { NotebookIcon, ICON_TINTS, TINT_DOTS } from "@/notebooks/notebook-icon"
+import { NotebookIcon } from "@/notebooks/notebook-icon"
+import { ICON_TINTS, TINT_DOTS } from "@/notebooks/icon-tints"
 import { PRESET_GROUPS } from "@/notebooks/preset-icons"
 import { IconUploadZone } from "@/notebooks/icon-upload-zone"
 import { keywordsOf, useIconSearch } from "@/notebooks/use-icon-search"
@@ -21,36 +23,6 @@ type GridProps = {
   render: (item: string) => React.ReactNode
   nav: boolean
   cursor: number | null // índice plano (todos los grupos en fila) de la celda marcada por teclado
-}
-
-// Flechas sobre la grilla agrupada. Izq/der recorren la lista plana; arriba/abajo saltan una
-// fila respetando la columna, y al cruzar de grupo caen en la misma columna del grupo vecino
-// (o en su último ítem si esa fila es corta) — con índice plano ± cols se desalinearía, porque
-// cada grupo arranca fila nueva.
-export function step(sizes: number[], i: number, key: string, cols: number) {
-  const total = sizes.reduce((a, b) => a + b, 0)
-  if (key === "ArrowLeft") return Math.max(i - 1, 0)
-  if (key === "ArrowRight") return Math.min(i + 1, total - 1)
-  let g = 0
-  let start = 0
-  while (i >= start + sizes[g]) start += sizes[g++]
-  const j = i - start
-  const col = j % cols
-  if (key === "ArrowDown") {
-    if (j + cols < sizes[g]) return i + cols
-    // Fila corta debajo dentro del mismo grupo: su último ítem.
-    if (Math.floor(j / cols) < Math.floor((sizes[g] - 1) / cols)) return start + sizes[g] - 1
-    if (g + 1 < sizes.length) return start + sizes[g] + Math.min(col, sizes[g + 1] - 1)
-    return i
-  }
-  if (key === "ArrowUp") {
-    if (j >= cols) return i - cols
-    if (g === 0) return i
-    const prev = sizes[g - 1]
-    const lastRow = Math.floor((prev - 1) / cols) * cols
-    return start - prev + Math.min(lastRow + col, prev - 1)
-  }
-  return i
 }
 
 // Pestaña con secciones (título = texto pelado, sin fondo). Celdas fijas (min-content) pegadas
@@ -231,6 +203,36 @@ function IconButton({
   )
 }
 
+function iconAppearance(icon: string | null, onChange: (icon: string) => void) {
+  // Tono de piel actual del emoji elegido (−1 = sin tono / no aplica).
+  const toneIndex =
+    icon?.startsWith("lucide:") || icon?.startsWith("http")
+      ? -1
+      : TONES.findIndex((t) => icon?.endsWith(t))
+  const toneBase = toneIndex >= 0 ? icon!.slice(0, icon!.length - TONES[toneIndex].length) : icon
+
+  // Cicla el tono de piel del emoji elegido; inerte si no hay emoji toneable elegido.
+  function cycleTone() {
+    if (!toneBase || !TONEABLE.has(toneBase)) return
+    onChange(toneBase + TONES[(toneIndex + 1) % TONES.length])
+  }
+
+  // Cicla el tinte preset del ícono lucide elegido (tinte vacío → primer color → … → vacío).
+  const tint = icon?.startsWith("lucide:") ? icon.slice(7).split("|")[1] : undefined
+  const tintIndex = ICON_TINTS.indexOf(tint as (typeof ICON_TINTS)[number])
+  function cycleTint() {
+    if (!icon?.startsWith("lucide:")) return
+    const [name, cur = ""] = icon.slice(7).split("|")
+    const next =
+      ICON_TINTS[
+        (ICON_TINTS.indexOf(cur as (typeof ICON_TINTS)[number]) + 1) % (ICON_TINTS.length + 1)
+      ]
+    onChange(next ? `lucide:${name}|${next}` : `lucide:${name}`)
+  }
+
+  return { toneIndex, toneBase, cycleTone, tintIndex, cycleTint }
+}
+
 // Popover a lo Notion en desktop, drawer en mobile (Dropover): el trigger es el icono actual y
 // adentro van las dos fuentes (presets / imagen propia) en pestañas, más Eliminar. Elegir cierra —
 // es un paso del form, no una pantalla.
@@ -280,6 +282,8 @@ export function IconPicker({
     setOpen(false)
   }
 
+  const { toneIndex, toneBase, cycleTone, tintIndex, cycleTint } = iconAppearance(icon, onChange)
+
   // Elije uno al azar de la lista de la pestaña (si hay búsqueda, de lo filtrado; si no queda
   // nada, de la lista completa). Aplica directo sin cerrar el popover — es prueba y error.
   function randomPick() {
@@ -297,32 +301,6 @@ export function IconPicker({
       v += TONES[toneIndex] // el random respeta el tono elegido
     }
     onChange(v) // sin setOpen(false): es para probar, no para decidir
-  }
-
-  // Tono de piel actual del emoji elegido (−1 = sin tono / no aplica).
-  const toneIndex =
-    icon?.startsWith("lucide:") || icon?.startsWith("http")
-      ? -1
-      : TONES.findIndex((t) => icon?.endsWith(t))
-  const toneBase = toneIndex >= 0 ? icon!.slice(0, icon!.length - TONES[toneIndex].length) : icon
-
-  // Cicla el tono de piel del emoji elegido; inerte si no hay emoji toneable elegido.
-  function cycleTone() {
-    if (!toneBase || !TONEABLE.has(toneBase)) return
-    onChange(toneBase + TONES[(toneIndex + 1) % TONES.length])
-  }
-
-  // Cicla el tinte preset del ícono lucide elegido (tinte vacío → primer color → … → vacío).
-  const tint = icon?.startsWith("lucide:") ? icon.slice(7).split("|")[1] : undefined
-  const tintIndex = ICON_TINTS.indexOf(tint as (typeof ICON_TINTS)[number])
-  function cycleTint() {
-    if (!icon?.startsWith("lucide:")) return
-    const [name, cur = ""] = icon.slice(7).split("|")
-    const next =
-      ICON_TINTS[
-        (ICON_TINTS.indexOf(cur as (typeof ICON_TINTS)[number]) + 1) % (ICON_TINTS.length + 1)
-      ]
-    onChange(next ? `lucide:${name}|${next}` : `lucide:${name}`)
   }
 
   const { status, setDragging, upload } = useIconUpload(set)
