@@ -29,10 +29,10 @@ export function HabitsDialog({ startNew, onClose }: { startNew: boolean; onClose
   const creating = view === "new"
   // Ids de antes de crear: `save("habits")` no devuelve la fila, así que el nuevo es el que
   // aparece en el refetch y no estaba acá.
-  const [known, setKnown] = useState<string[] | null>(null)
+  const [known, setKnown] = useState<Set<string> | null>(null)
   const [archiving, setArchiving] = useState<Habit | null>(null)
 
-  const fresh = known && habits.find((h) => !known.includes(h.id))
+  const fresh = known && habits.find((h) => !known.has(h.id))
   // setState en render, no effect: se corrige antes de pintar.
   if (fresh) {
     setKnown(null)
@@ -161,7 +161,7 @@ export function HabitsDialog({ startNew, onClose }: { startNew: boolean; onClose
                 log={log}
                 onBack={() => setView("list")}
                 onCancelNew={() => setView("list")}
-                onCreate={() => setKnown(habits.map((h) => h.id))}
+                onCreate={() => setKnown(new Set(habits.map((h) => h.id)))}
                 onCreateFailed={() => setKnown(null)}
                 onArchive={setArchiving}
               />
