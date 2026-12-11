@@ -11,18 +11,42 @@ import { scaledHeight, startImageResize } from "@/core/components/image-resize"
 // handle, así que oculto no captura nada sobre la imagen.
 const HANDLE_HIT_AREA = "before:absolute before:inset-y-0 before:-inset-x-2"
 
-export function ImageView({ node, selected, updateAttributes }: NodeViewProps) {
-  const src = node.attrs.src as string
-  const alt = node.attrs.alt as string | null
-  const width = node.attrs.width as number | null
-  const height = node.attrs.height as number | null
-  const [dragWidth, setDragWidth] = useState<number | null>(null)
+function ResizeHandle({
+  side,
+  visible,
+  onMouseDown,
+}: {
+  side: "left" | "right"
+  visible: boolean
+  onMouseDown: React.MouseEventHandler<HTMLDivElement>
+}) {
+  return (
+    <div
+      contentEditable={false}
+      data-resize-handle={side}
+      onMouseDown={onMouseDown}
+      className={cn(
+        "absolute top-1/2 h-12 w-[3px] -translate-y-1/2 rounded-dot bg-white shadow-md ring-1 ring-black/10 dark:bg-zinc-700 dark:ring-white/10",
+        side === "left" ? "left-2" : "right-2",
+        HANDLE_HIT_AREA,
+        "cursor-ew-resize opacity-0 transition-opacity",
+        visible
+          ? "pointer-events-auto opacity-100"
+          : "pointer-events-none group-hover:pointer-events-auto group-hover:opacity-100",
+      )}
+      aria-hidden
+    />
+  )
+}
+
+function useImageLoad(
+  src: string,
+  width: number | null,
+  height: number | null,
+  updateAttributes: NodeViewProps["updateAttributes"],
+) {
   const [loaded, setLoaded] = useState(false)
   const [error, setError] = useState(false)
-  const displayWidth = dragWidth ?? width ?? null
-  // Durante el drag el overlay de cursor tapa la imagen y group-hover se cae: sin esto
-  // los handles se desvanecen a mitad del resize.
-  const showHandles = selected || dragWidth != null
 
   // Reset durante el render (no en effect): evita un frame con loaded/error de la imagen anterior.
   const [prevSrc, setPrevSrc] = useState(src)
@@ -32,18 +56,123 @@ export function ImageView({ node, selected, updateAttributes }: NodeViewProps) {
     setError(false)
   }
 
-  const hasStoredDimensions = width != null && height != null
-  const showLoader = !loaded && !error
+  const stored = width != null && height != null ? { width, height } : null
 
-  function handleLoad(e: React.SyntheticEvent<HTMLImageElement>) {
-    const img = e.currentTarget
+  function load(img: HTMLImageElement) {
     const w = img.naturalWidth
     const h = img.naturalHeight
-    if (w && h && !hasStoredDimensions) {
+    if (w && h && !stored) {
       updateAttributes({ width: width ?? w, height: h })
     }
     setLoaded(true)
   }
+
+  return {
+    stored,
+    error,
+    showLoader: !loaded && !error,
+    imageEvents: {
+      ref(el: HTMLImageElement | null) {
+        if (el?.complete && el.naturalWidth > 0 && !loaded && !error) queueMicrotask(() => load(el))
+      },
+      onLoad: (e: React.SyntheticEvent<HTMLImageElement>) => load(e.currentTarget),
+      onError() {
+        setError(true)
+        setLoaded(true)
+      },
+    },
+  }
+}
+
+function ImageMedia({
+  src,
+  alt,
+  width,
+  height,
+  selected,
+  stored,
+  error,
+  showLoader,
+  imageEvents,
+}: {
+  src: string
+  alt: string | null
+  width: number | null
+  height: number | null
+  selected: boolean
+  stored: { width: number; height: number } | null
+  error: boolean
+  showLoader: boolean
+  imageEvents: ReturnType<typeof useImageLoad>["imageEvents"]
+}) {
+  const aspectRatio = stored ? `${stored.width}/${stored.height}` : undefined
+  const style = { width: width ? `${width}px` : undefined, maxWidth: "100%", aspectRatio }
+  const visibility =
+    error || showLoader
+      ? stored && !error
+        ? "absolute inset-0 h-full w-full opacity-0"
+        : "hidden"
+      : "opacity-100"
+  return (
+    <>
+      {/* Loader: solo esqueleto, sin inner div. CLS ya reservado por wrapper. */}
+      {showLoader && (
+        <Skeleton
+          data-testid="image-skeleton"
+          // stored: absolute llena el box reservado por aspect (no CLS)
+          // sin dimensiones: bloque 220px visible a ancho completo
+          className={cn(
+            "rounded-lg border",
+            stored ? "absolute inset-0 h-full w-full" : "h-[220px] w-full min-h-[220px]",
+          )}
+        />
+      )}
+
+      {error && (
+        <div className="flex min-h-45 w-full flex-col items-center justify-center gap-2 rounded-lg border bg-muted p-6 text-muted-foreground">
+          <ImageOff className="size-6" />
+          <span className="text-sm">{alt || "Imagen no disponible"}</span>
+        </div>
+      )}
+
+      {/* Imagen: solo se monta visible cuando cargó o cuando tenemos dimensiones para fade.
+            Mientras showLoader está activo y NO tenemos aspect, la ocultamos con hidden para
+            no duplicar altura (el skeleton ya reserva 220). Con aspect la dejamos absolute
+            invisible hasta el onLoad y luego hace fade. */}
+      <img
+        src={src}
+        alt={alt ?? ""}
+        width={width ?? undefined}
+        height={height ?? undefined}
+        loading="lazy"
+        decoding="async"
+        {...imageEvents}
+        style={style}
+        className={cn(
+          "block max-w-full rounded-lg transition-opacity duration-200 cursor-auto! hover:opacity-90",
+          selected && "opacity-95",
+          visibility,
+        )}
+        draggable={false}
+      />
+    </>
+  )
+}
+
+export function ImageView({ node, selected, updateAttributes }: NodeViewProps) {
+  const src = node.attrs.src as string
+  const alt = node.attrs.alt as string | null
+  const width = node.attrs.width as number | null
+  const height = node.attrs.height as number | null
+  const [dragWidth, setDragWidth] = useState<number | null>(null)
+  const { error, showLoader, stored, imageEvents } = useImageLoad(
+    src,
+    width,
+    height,
+    updateAttributes,
+  )
+  const displayWidth = dragWidth ?? width
+  const showHandles = selected || dragWidth != null
 
   function onMouseDown(s: "left" | "right") {
     return (e: React.MouseEvent) => {
@@ -68,9 +197,9 @@ export function ImageView({ node, selected, updateAttributes }: NodeViewProps) {
   // CLS: si tenemos width+height reservamos aspect exacto (CLS 0).
   // Si no, skeleton de 220px evita 0->400. Tras el primer onLoad se persiste y next render es 0 CLS.
   const wrapperStyle: React.CSSProperties = {
-    width: displayWidth ? `${displayWidth}px` : hasStoredDimensions ? `${width}px` : undefined,
+    width: displayWidth ? `${displayWidth}px` : stored ? `${width}px` : undefined,
     maxWidth: "100%",
-    ...(hasStoredDimensions ? { aspectRatio: `${width}/${height}` } : {}),
+    ...(stored ? { aspectRatio: `${width}/${height}` } : {}),
   }
 
   return (
@@ -80,112 +209,27 @@ export function ImageView({ node, selected, updateAttributes }: NodeViewProps) {
         style={wrapperStyle}
         className={cn(
           "group relative inline-block max-w-full overflow-hidden rounded-lg",
-          showLoader && !hasStoredDimensions && "w-full",
+          showLoader && !stored && "w-full",
         )}
       >
-        {/* Loader: solo esqueleto, sin inner div. CLS ya reservado por wrapper. */}
-        {showLoader && (
-          <Skeleton
-            data-testid="image-skeleton"
-            // hasStoredDimensions: absolute llena el box reservado por aspect (no CLS)
-            // sin dimensiones: bloque 220px visible a ancho completo
-            className={cn(
-              "rounded-lg border",
-              hasStoredDimensions
-                ? "absolute inset-0 h-full w-full"
-                : "h-[220px] w-full min-h-[220px]",
-            )}
-          />
-        )}
-
-        {error && (
-          <div className="flex min-h-45 w-full flex-col items-center justify-center gap-2 rounded-lg border bg-muted p-6 text-muted-foreground">
-            <ImageOff className="size-6" />
-            <span className="text-sm">{alt || "Imagen no disponible"}</span>
-          </div>
-        )}
-
-        {/* Imagen: solo se monta visible cuando cargó o cuando tenemos dimensiones para fade.
-            Mientras showLoader está activo y NO tenemos aspect, la ocultamos con hidden para
-            no duplicar altura (el skeleton ya reserva 220). Con aspect la dejamos absolute
-            invisible hasta el onLoad y luego hace fade. */}
-        <img
+        <ImageMedia
           src={src}
-          alt={alt ?? ""}
-          width={displayWidth ?? width ?? undefined}
-          height={height ?? undefined}
-          loading="lazy"
-          decoding="async"
-          ref={(el) => {
-            if (el?.complete && el.naturalWidth > 0 && !loaded && !error) {
-              // SAFETY: ref callback corre tras el mount; el elemento ya tiene naturalWidth,
-              // simulamos el evento onLoad de React (solo se lee currentTarget).
-              const load = {
-                currentTarget: el,
-              } as unknown as React.SyntheticEvent<HTMLImageElement>
-              queueMicrotask(() => handleLoad(load))
-            }
-          }}
-          onLoad={handleLoad}
-          onError={() => {
-            setError(true)
-            setLoaded(true)
-          }}
-          style={
-            displayWidth
-              ? {
-                  width: `${displayWidth}px`,
-                  maxWidth: "100%",
-                  aspectRatio: hasStoredDimensions ? `${width}/${height}` : undefined,
-                }
-              : hasStoredDimensions
-                ? { aspectRatio: `${width}/${height}` }
-                : undefined
-          }
-          className={cn(
-            "block max-w-full rounded-lg transition-opacity duration-200",
-            "cursor-auto! hover:opacity-90",
-            selected && "opacity-95",
-            showLoader &&
-              (hasStoredDimensions ? "absolute inset-0 h-full w-full opacity-0" : "hidden"),
-            !showLoader && !error && "opacity-100",
-            error && "hidden",
-          )}
-          draggable={false}
+          alt={alt}
+          width={displayWidth}
+          height={height}
+          selected={selected}
+          stored={stored}
+          error={error}
+          showLoader={showLoader}
+          imageEvents={imageEvents}
         />
 
         {/* Handles: visibles siempre (incluso con skeleton) para no romper tests y permitir resize.
             Son absolute, no afectan el layout row. */}
         {!error && (
           <>
-            <div
-              contentEditable={false}
-              data-resize-handle="left"
-              onMouseDown={onMouseDown("left")}
-              className={cn(
-                "absolute top-1/2 left-2 h-12 w-[3px] -translate-y-1/2 rounded-dot bg-white shadow-md ring-1 ring-black/10 dark:bg-zinc-700 dark:ring-white/10",
-                HANDLE_HIT_AREA,
-                "cursor-ew-resize opacity-0 transition-opacity",
-                showHandles
-                  ? "pointer-events-auto opacity-100"
-                  : "pointer-events-none group-hover:pointer-events-auto group-hover:opacity-100",
-              )}
-              aria-hidden
-            />
-            <div
-              contentEditable={false}
-              data-resize-handle="right"
-              onMouseDown={onMouseDown("right")}
-              className={cn(
-                "absolute top-1/2 right-2 h-12 w-[3px] opacity-80 -translate-y-1/2 rounded-dot bg-white shadow-md ring-1 ring-black/10 dark:bg-zinc-700 dark:ring-white/10",
-                HANDLE_HIT_AREA,
-                "cursor-ew-resize opacity-0 transition-opacity",
-                showHandles
-                  ? "pointer-events-auto opacity-100"
-                  : "pointer-events-none group-hover:pointer-events-auto group-hover:opacity-100",
-              )}
-              aria-hidden
-            />
+            <ResizeHandle side="left" visible={showHandles} onMouseDown={onMouseDown("left")} />
+            <ResizeHandle side="right" visible={showHandles} onMouseDown={onMouseDown("right")} />
           </>
         )}
       </div>
