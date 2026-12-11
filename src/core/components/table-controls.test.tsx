@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { TextSelection } from "@tiptap/pm/state"
 import type { EditorView } from "@tiptap/pm/view"
 import { Editor } from "@/core/components/editor"
-import { moveAt, swapCells } from "@/core/components/table-controls"
+import { moveAt, swapCells } from "@/core/components/table-ops"
 import type { TiptapDoc } from "@/core/types/database"
 
 // Contrato de tablas finas (.scratch/editor-notion-ux/spec.md, historia 5 / issue 04; UI

@@ -1,13 +1,13 @@
+import {
+  locate,
+  duplicateRow,
+  duplicateColumn,
+  moveAt,
+  swapCells,
+} from "@/core/components/table-ops"
 import { useEffect, useRef, useState } from "react"
 import type { PointerEvent as ReactPointerEvent, RefObject } from "react"
-import { Node } from "@tiptap/pm/model"
-import {
-  TableMap,
-  columnIsHeader,
-  moveTableColumn,
-  moveTableRow,
-  rowIsHeader,
-} from "@tiptap/pm/tables"
+import { TableMap, columnIsHeader, rowIsHeader } from "@tiptap/pm/tables"
 import type { EditorView } from "@tiptap/pm/view"
 import type { Editor } from "@tiptap/react"
 import {
@@ -87,23 +87,6 @@ const relTo = (host: HTMLElement) => {
   }
 }
 
-// ── Localizar la celda en el doc ───────────────────────────────────────────────
-
-function locate(view: EditorView, cell: HTMLElement) {
-  const $pos = view.state.doc.resolve(view.posAtDOM(cell, 0))
-  let cellDepth = 0
-  let rowDepth = 0
-  let tableDepth = 0
-  // Primer match = el más profundo: el del inner table (paste de Notion con tabla anidada).
-  for (let d = $pos.depth; d > 0; d--) {
-    const role = $pos.node(d).type.spec.tableRole
-    if (!cellDepth && (role === "cell" || role === "header_cell")) cellDepth = d
-    if (!rowDepth && role === "row") rowDepth = d
-    if (!tableDepth && role === "table") tableDepth = d
-  }
-  return { $pos, cellDepth, rowDepth, tableDepth }
-}
-
 function computeHover(view: EditorView, host: HTMLElement, cell: HTMLTableCellElement): Hover {
   const rel = relTo(host)
   const row = cell.parentElement as HTMLTableRowElement
@@ -131,73 +114,6 @@ function computeHover(view: EditorView, host: HTMLElement, cell: HTMLTableCellEl
 
 const key = (h: Hover) =>
   `${h.cell.textContent}|${JSON.stringify(h.cellBox)}|${JSON.stringify(h.table)}`
-
-// Duplicar fila: clone del nodo vía JSON + insert después (comando propio de la spec).
-function duplicateRow(view: EditorView, cell: HTMLElement) {
-  const { $pos, rowDepth } = locate(view, cell)
-  const clone = Node.fromJSON(view.state.schema, $pos.node(rowDepth).toJSON())
-  view.dispatch(view.state.tr.insert($pos.after(rowDepth), clone))
-}
-
-// Duplicar columna: rearma la tabla con la celda copiada en cada fila. La copia pierde el
-// header (sale como celda común) — decisión de la spec. Si alguna fila no llega a ese
-// índice (colspan/rowspan de un paste), no duplica — fuera de alcance (ver computeHover).
-function duplicateColumn(view: EditorView, cell: HTMLElement) {
-  const { $pos, rowDepth, tableDepth } = locate(view, cell)
-  // index(rowDepth) = índice de la celda dentro de la fila (el hijo del nodo en rowDepth).
-  const colIndex = $pos.index(rowDepth)
-  const rows: Array<{ content?: Array<Record<string, unknown>> }> = []
-  let even = true
-  $pos.node(tableDepth).forEach((rowNode) => {
-    const rowJSON = rowNode.toJSON() as { content?: Array<Record<string, unknown>> }
-    if (!rowJSON.content?.[colIndex]) even = false
-    rows.push(rowJSON)
-  })
-  if (!even) return
-  for (const rowJSON of rows) {
-    const cells = rowJSON.content!
-    cells.splice(colIndex + 1, 0, { ...cells[colIndex], type: "tableCell" })
-  }
-  const clone = Node.fromJSON(view.state.schema, { type: "table", content: rows })
-  view.dispatch(view.state.tr.replaceWith($pos.before(tableDepth), $pos.after(tableDepth), clone))
-}
-
-// Swap de contenido entre dos celdas (cada una conserva tipo y attrs: header y colwidth se
-// quedan en su lugar). Una transacción → un solo undo. Se reemplaza primero la de más
-// adelante: así la posición de la otra no se mueve.
-export function swapCells(view: EditorView, a: HTMLElement, b: HTMLElement) {
-  const at = (el: HTMLElement) => {
-    const { $pos, cellDepth } = locate(view, el)
-    return { pos: $pos.before(cellDepth), node: $pos.node(cellDepth) }
-  }
-  const [first, second] = [at(a), at(b)].toSorted((x, y) => x.pos - y.pos)
-  if (first.pos === second.pos) return
-  const inner = (x: typeof first) => [x.pos + 1, x.pos + x.node.nodeSize - 1] as const
-  const tr = view.state.tr
-  tr.replaceWith(...inner(second), first.node.content)
-  tr.replaceWith(...inner(first), second.node.content)
-  view.dispatch(tr)
-}
-
-// Mover la fila/columna `from` al borde `boundary` (0..n, el borde ANTES del índice).
-export function moveAt(
-  editor: Editor,
-  cell: HTMLElement,
-  kind: "row" | "col",
-  from: number,
-  boundary: number,
-) {
-  if (boundary === from || boundary === from + 1) return
-  const view = editor.view
-  const move = kind === "col" ? moveTableColumn : moveTableRow
-  // prosemirror-tables resuelve los índices contra la SELECCIÓN (getSelectionRangeIn*), no
-  // contra `pos`: con el caret fuera de la tabla el comando no hace nada. Selección primero
-  // (una tr solo de selección no suma paso de undo).
-  editor.chain().setTextSelection(view.posAtDOM(cell, 0)).run()
-  // `to` del comando = índice final; el borde de destino está corrido en uno si va después.
-  const to = boundary > from ? boundary - 1 : boundary
-  move({ from, to, select: false, pos: view.posAtDOM(cell, 0) })(view.state, view.dispatch)
-}
 
 // Preview de arrastre: clon de la tabla entera recortado a `box` (fila, columna o celda) —
 // mismo layout gratis. Envuelto en .tiptap-host .ProseMirror: los estilos de td/th/code están
@@ -240,15 +156,8 @@ const itemIcon = "size-3.5 text-fg-secondary"
 
 const px = (r: Rect) => ({ left: r.left, top: r.top, width: r.width, height: r.height })
 
-export function TableHoverControls({
-  editor,
-  host,
-}: {
-  editor: Editor
-  host: RefObject<HTMLDivElement | null>
-}) {
+function useTableHover(editor: Editor, host: RefObject<HTMLDivElement | null>) {
   const [hover, setHover] = useState<Hover | null>(null)
-  const [drag, setDrag] = useState<Drag | null>(null)
   const [menuOpen, setMenuOpen] = useState(false)
 
   // Último hover vivo en ref: el cierre de onMove lee el actual sin re-suscribirse.
@@ -316,6 +225,79 @@ export function TableHoverControls({
       el.removeEventListener("scroll", onScroll, true)
     }
   }, [editor, host])
+
+  return { hover, busy, menuOpen, openMenu, clear }
+}
+
+function TableCellMenu({
+  editor,
+  cell,
+  clear,
+}: {
+  editor: Editor
+  cell: HTMLTableCellElement
+  clear: () => void
+}) {
+  const view = editor.view
+  const chainAt = (target: HTMLElement) =>
+    editor.chain().focus().setTextSelection(view.posAtDOM(target, 0))
+  const run = (fn: () => void) => () => {
+    if (cell.isConnected) fn()
+    clear()
+  }
+  return (
+    <>
+      <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
+        Fila
+      </DropdownMenuLabel>
+      <DropdownMenuItem onSelect={run(() => chainAt(cell).addRowBefore().run())}>
+        <ArrowUpIcon className={itemIcon} /> Insertar arriba
+      </DropdownMenuItem>
+      <DropdownMenuItem onSelect={run(() => chainAt(cell).addRowAfter().run())}>
+        <ArrowDownIcon className={itemIcon} /> Insertar abajo
+      </DropdownMenuItem>
+      <DropdownMenuItem onSelect={run(() => duplicateRow(view, cell))}>
+        <CopyIcon className={itemIcon} /> Duplicar fila
+      </DropdownMenuItem>
+      <DropdownMenuItem onSelect={run(() => chainAt(cell).deleteRow().run())}>
+        <Trash2Icon className={itemIcon} /> Eliminar fila
+      </DropdownMenuItem>
+      <DropdownMenuSeparator />
+      <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
+        Columna
+      </DropdownMenuLabel>
+      <DropdownMenuItem onSelect={run(() => chainAt(cell).addColumnBefore().run())}>
+        <ArrowLeftIcon className={itemIcon} /> Insertar a la izquierda
+      </DropdownMenuItem>
+      <DropdownMenuItem onSelect={run(() => chainAt(cell).addColumnAfter().run())}>
+        <ArrowRightIcon className={itemIcon} /> Insertar a la derecha
+      </DropdownMenuItem>
+      <DropdownMenuItem onSelect={run(() => duplicateColumn(view, cell))}>
+        <CopyIcon className={itemIcon} /> Duplicar columna
+      </DropdownMenuItem>
+      <DropdownMenuItem onSelect={run(() => chainAt(cell).deleteColumn().run())}>
+        <Trash2Icon className={itemIcon} /> Eliminar columna
+      </DropdownMenuItem>
+      <DropdownMenuSeparator />
+      <DropdownMenuItem onSelect={run(() => chainAt(cell).toggleHeaderRow().run())}>
+        <HeadingIcon className={itemIcon} /> Fila de encabezado
+      </DropdownMenuItem>
+      <DropdownMenuItem onSelect={run(() => chainAt(cell).toggleHeaderColumn().run())}>
+        <HeadingIcon className={itemIcon} /> Columna de encabezado
+      </DropdownMenuItem>
+    </>
+  )
+}
+
+export function TableHoverControls({
+  editor,
+  host,
+}: {
+  editor: Editor
+  host: RefObject<HTMLDivElement | null>
+}) {
+  const { hover, busy, menuOpen, openMenu, clear } = useTableHover(editor, host)
+  const [drag, setDrag] = useState<Drag | null>(null)
 
   // ProseMirror re-renderiza el DOM de la tabla (move, undo, autosave): la celda del hover
   // queda descolgada y closest("table") da null. El próximo mousemove arma el hover nuevo.
@@ -469,49 +451,6 @@ export function TableHoverControls({
     onMove(m0)
   }
 
-  const menu = (
-    <>
-      <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
-        Fila
-      </DropdownMenuLabel>
-      <DropdownMenuItem onSelect={run(() => chainAt(cell).addRowBefore().run())}>
-        <ArrowUpIcon className={itemIcon} /> Insertar arriba
-      </DropdownMenuItem>
-      <DropdownMenuItem onSelect={run(() => chainAt(cell).addRowAfter().run())}>
-        <ArrowDownIcon className={itemIcon} /> Insertar abajo
-      </DropdownMenuItem>
-      <DropdownMenuItem onSelect={run(() => duplicateRow(view, cell))}>
-        <CopyIcon className={itemIcon} /> Duplicar fila
-      </DropdownMenuItem>
-      <DropdownMenuItem onSelect={run(() => chainAt(cell).deleteRow().run())}>
-        <Trash2Icon className={itemIcon} /> Eliminar fila
-      </DropdownMenuItem>
-      <DropdownMenuSeparator />
-      <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
-        Columna
-      </DropdownMenuLabel>
-      <DropdownMenuItem onSelect={run(() => chainAt(cell).addColumnBefore().run())}>
-        <ArrowLeftIcon className={itemIcon} /> Insertar a la izquierda
-      </DropdownMenuItem>
-      <DropdownMenuItem onSelect={run(() => chainAt(cell).addColumnAfter().run())}>
-        <ArrowRightIcon className={itemIcon} /> Insertar a la derecha
-      </DropdownMenuItem>
-      <DropdownMenuItem onSelect={run(() => duplicateColumn(view, cell))}>
-        <CopyIcon className={itemIcon} /> Duplicar columna
-      </DropdownMenuItem>
-      <DropdownMenuItem onSelect={run(() => chainAt(cell).deleteColumn().run())}>
-        <Trash2Icon className={itemIcon} /> Eliminar columna
-      </DropdownMenuItem>
-      <DropdownMenuSeparator />
-      <DropdownMenuItem onSelect={run(() => chainAt(cell).toggleHeaderRow().run())}>
-        <HeadingIcon className={itemIcon} /> Fila de encabezado
-      </DropdownMenuItem>
-      <DropdownMenuItem onSelect={run(() => chainAt(cell).toggleHeaderColumn().run())}>
-        <HeadingIcon className={itemIcon} /> Columna de encabezado
-      </DropdownMenuItem>
-    </>
-  )
-
   const t = hover.table
 
   return (
@@ -601,7 +540,7 @@ export function TableHoverControls({
               </button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" className="min-w-48">
-              {menu}
+              <TableCellMenu editor={editor} cell={cell} clear={clear} />
             </DropdownMenuContent>
           </DropdownMenu>
 
