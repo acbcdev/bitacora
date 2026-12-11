@@ -1,4 +1,4 @@
-import { findSlash } from "@/agent/slash-menu"
+import { findSlash } from "@/agent/use-slash"
 
 test("`/` solo abre el menú al inicio del mensaje y antes del primer espacio", () => {
   expect(findSlash("/", 1)).toBe("")

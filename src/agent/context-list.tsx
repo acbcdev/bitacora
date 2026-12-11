@@ -18,7 +18,7 @@ const TABS: { id: Tab; name: string }[] = [
 const ICON = { nota: FileText, notebook: undefined, habito: Target }
 
 // Lo ya adjuntado (o abierto con chip) no se vuelve a ofrecer.
-export const optionKey = (o: { kind: PickKind; id: string }) => `${o.kind}:${o.id}`
+const optionKey = (o: { kind: PickKind; id: string }) => `${o.kind}:${o.id}`
 
 // Estado y teclado compartidos por `@` y `+`: ↑↓ recorren, ←→ cambian de categoría (`arrows`).
 export function useContextList(
@@ -117,6 +117,7 @@ export function ContextList({
             <div
               key={optionKey(o)}
               role="option"
+              tabIndex={-1}
               aria-selected={i === active}
               ref={(el) => {
                 if (el && i === active) el.scrollIntoView({ block: "nearest" })

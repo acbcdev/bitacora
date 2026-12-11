@@ -39,7 +39,7 @@ import { ErrorBoundary } from "@/core/components/error-boundary"
 import { Review } from "@/review/review"
 import { HabitsDialog } from "@/habits/habits-dialog"
 import { AgentUiContext, useDialogState } from "@/agent/agent-ui"
-import type { Picked } from "@/agent/attach-menu"
+import type { Picked } from "@/agent/attachments"
 import { AgentHost, AgentSidebar, ChatRoute } from "@/agent/agent-sidebar"
 import { returnTo } from "@/login/return-to"
 

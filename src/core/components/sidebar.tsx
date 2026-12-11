@@ -16,11 +16,12 @@ import {
   Search,
   Sun,
 } from "lucide-react"
-import { NavLink, useLocation, useNavigate } from "react-router-dom"
+import { NavLink, useLocation } from "react-router-dom"
 import { SidebarGroupSkeleton } from "@/core/components/skeletons"
 import { readSample, useSaveSample } from "@/core/lib/sample"
 import { store } from "@/core/store"
 import { CHATS_KEY, chatTitle, parseChats } from "@/core/agent/chats"
+import { useChatNavigation } from "@/agent/use-chat-route"
 import { useStored } from "@/core/lib/hooks/use-stored"
 import { useTheme } from "@/core/lib/hooks/use-theme"
 import { NotebookIcon } from "@/notebooks/notebook-icon"
@@ -112,7 +113,7 @@ export function Sidebar({
   const [activosOpen, setActivosOpen] = useState(sample.active.open)
   const [recientesOpen, setRecientesOpen] = useState(sample.recent.open)
   const [chatsOpen, setChatsOpen] = useState(sample.chats.open)
-  const navigate = useNavigate()
+  const { showChat, linkOptions } = useChatNavigation()
   const rawChats = useStored(CHATS_KEY)
   // Solo chats con mensajes (un chat vacío no tiene título), los más recientes primero.
   const chats = useMemo(
@@ -185,10 +186,7 @@ export function Sidebar({
               </SidebarMenuButton>
             </SidebarMenuItem>
             <SidebarMenuItem>
-              <SidebarMenuButton
-                className={ROW}
-                onClick={() => navigate(`/chat/${crypto.randomUUID()}`)}
-              >
+              <SidebarMenuButton className={ROW} onClick={() => showChat(crypto.randomUUID())}>
                 <MessageSquare />
                 <span>Chat</span>
               </SidebarMenuButton>
@@ -232,7 +230,7 @@ export function Sidebar({
                   {chats.map((c) => (
                     <SidebarMenuItem key={c.id}>
                       <SidebarMenuButton asChild className={`${ROW} ${ACTIVE} transition-none`}>
-                        <NavLink to={`/chat/${c.id}`}>
+                        <NavLink to={`/chat/${c.id}`} {...linkOptions}>
                           <span>{chatTitle(c.messages)}</span>
                         </NavLink>
                       </SidebarMenuButton>

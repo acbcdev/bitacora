@@ -1,12 +1,7 @@
+import { findMention } from "@/agent/attachments"
 import { useState } from "react"
 import { ContextList, useContextList, type ContextOption } from "@/agent/context-list"
 import type { OpenContext } from "@/core/agent/prompt"
-
-// `@` tras inicio o espacio, hasta el caret. `start` = índice del `@`.
-export function findMention(text: string, caret: number) {
-  const m = /(^|\s)@(\S*)$/.exec(text.slice(0, caret))
-  return m ? { query: m[2], start: caret - m[2].length - 1 } : null
-}
 
 // `@` en el composer: elegir una nota, notebook o hábito la saca del texto y la adjunta (mismo
 // camino que el `+`). Los skills (`/`) están pendientes: `.scratch/agent-ui-v2/`.

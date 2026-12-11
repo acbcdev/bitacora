@@ -1,5 +1,4 @@
-import { findMention } from "@/agent/mention-menu"
-import { addPicked, takenKeys } from "@/agent/attach-menu"
+import { addPicked, findMention, takenKeys } from "@/agent/attachments"
 
 test("@ al inicio o tras espacio abre el menú con la búsqueda hasta el caret", () => {
   expect(findMention("@", 1)).toEqual({ query: "", start: 0 })

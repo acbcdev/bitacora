@@ -1,6 +1,6 @@
-import { useCallback, useMemo, useRef, useState } from "react"
+import { useMemo, useRef, useState } from "react"
 import { setStored, useStored } from "@/core/lib/hooks/use-stored"
-import { CHATS_KEY, parseChats, upsertChat, type Meter } from "@/core/agent/chats"
+import { CHATS_KEY, parseChats, upsertChat, type Chat, type Meter } from "@/core/agent/chats"
 import type { ModelMessage } from "ai"
 import { useQueryClient } from "@tanstack/react-query"
 import { store } from "@/core/store"
@@ -43,33 +43,67 @@ const IDLE: TurnState = {
   blocked: null,
 }
 
+// El estado efímero (incluida la sesión de Deshacer) pertenece a una instancia del hilo.
+function createThread(chat?: Chat, id = chat?.id ?? crypto.randomUUID()) {
+  const messages: ModelMessage[] = chat?.messages ?? []
+  return {
+    id,
+    messages,
+    meter: chat?.meter ?? null,
+    turn: IDLE,
+    session: createSession(store),
+  }
+}
+
+type Thread = ReturnType<typeof createThread>
+
+function routeChat(chats: Chat[], routeId: string) {
+  return chats.find((chat) => chat.id === routeId) ?? chats[0]
+}
+
 // Cliente fino del núcleo: guarda el hilo (los mensajes persisten en localStorage como Chat;
 // undo y Propuesta no) y delega cada turno a `runTurn`. No sabe de loops, tools ni aprobación.
-export function useAgentChat(provider: ProviderConfig, modelId: string) {
-  const [messages, setMessages] = useState<ModelMessage[]>([])
-  const [chatId, setChatId] = useState<string>(() => crypto.randomUUID())
+export function useAgentChat(provider: ProviderConfig, modelId: string, routeId?: string) {
   const raw = useStored(CHATS_KEY)
-  // chats/load/openChat siguen memoizados: openChat es dep de un efecto en useChatRoute.
   const chats = useMemo(() => parseChats(raw), [raw])
+  const [thread, setThread] = useState(() =>
+    createThread(routeId ? routeChat(chats, routeId) : undefined),
+  )
+  const { id: chatId, messages, meter, turn: turnState, session } = thread
+  const { proposal } = turnState
+  const [busy, setBusy] = useState(false)
+  const canSwitch = !busy && proposal?.status !== "pending"
+  // Solo una ruta nueva puede elegir hilo. Si el usuario cambia de chat en el panel, la URL
+  // aún muestra el ID anterior hasta que el router lo reemplace; no hay que volver a cargarlo.
+  const [previousRouteId, setPreviousRouteId] = useState(routeId)
+  if (previousRouteId !== routeId) {
+    setPreviousRouteId(routeId)
+    if (routeId && routeId !== chatId && canSwitch) {
+      const chat = routeChat(chats, routeId)
+      if (chat && chat.id !== chatId) setThread(createThread(chat))
+    }
+  }
+
+  function updateThread(update: (current: Thread) => Thread) {
+    // Un turno o Deshacer que termina tarde no escribe en otro hilo, ni en el mismo reabierto.
+    setThread((current) => (current.session === session ? update(current) : current))
+  }
+  const patchTurn = (patch: Partial<TurnState>) =>
+    updateThread((current) => ({ ...current, turn: { ...current.turn, ...patch } }))
+  const setMessages = (next: ModelMessage[]) =>
+    updateThread((current) => ({ ...current, messages: next }))
+
   // Chats borrados: un turno en vuelo no debe resucitarlos al terminar.
   const deleted = useRef(new Set<string>())
-  function persist(id: string, msgs: ModelMessage[], meter?: Meter) {
+  function persist(id: string, msgs: ModelMessage[], nextMeter?: Meter) {
     if (deleted.current.has(id)) return
     const prev = parseChats(localStorage.getItem(CHATS_KEY))
-    setStored(CHATS_KEY, JSON.stringify(upsertChat(prev, id, msgs, Date.now(), meter)))
+    setStored(CHATS_KEY, JSON.stringify(upsertChat(prev, id, msgs, Date.now(), nextMeter)))
   }
-  const [busy, setBusy] = useState(false)
   // Qué hace el Agente ahora: null = el modelo piensa; si no, el riesgo de la tool en curso.
   const [tool, setTool] = useState<AgentTool["risk"] | null>(null)
   // Texto y razonamiento del paso en curso, mientras llegan (streaming).
   const [live, setLive] = useState({ text: "", reasoning: "" })
-  const [turnState, setTurnState] = useState(IDLE)
-  const patchTurn = (p: Partial<TurnState>) => setTurnState((t) => ({ ...t, ...p }))
-  const { proposal } = turnState
-  // useState lazy: se crea una sola vez (useMemo es solo una pista, React puede descartarla).
-  const [session] = useState(() => createSession(store))
-  // Anillo de contexto: último turno + tokens acumulados del chat. Persiste con el Chat.
-  const [meter, setMeter] = useState<Meter | null>(null)
   const abort = useRef<AbortController | null>(null)
   const qc = useQueryClient()
   const syncUndo = () => patchTurn({ undoable: session.canUndo() ? session.last() : [] })
@@ -126,14 +160,18 @@ export function useAgentChat(provider: ProviderConfig, modelId: string) {
           output: (meter?.session.output ?? 0) + turn.usage.output,
         },
       }
-      setMessages(done)
       persist(chatId, done, m)
-      setMeter(m)
-      patchTurn({
-        last: turn,
-        malformed: turn.finish === "malformed" ? (turn.malformed ?? "") : null,
-        proposal: turn.proposal ? { value: turn.proposal, status: "pending" } : null,
-      })
+      updateThread((current) => ({
+        ...current,
+        messages: done,
+        meter: m,
+        turn: {
+          ...current.turn,
+          last: turn,
+          malformed: turn.finish === "malformed" ? (turn.malformed ?? "") : null,
+          proposal: turn.proposal ? { value: turn.proposal, status: "pending" } : null,
+        },
+      }))
     } catch (e) {
       if (deleted.current.has(chatId)) return // el abort del borrado no es un error
       // Error crudo del Proveedor (401, CORS, red): el usuario necesita verlo tal cual.
@@ -203,37 +241,21 @@ export function useAgentChat(provider: ProviderConfig, modelId: string) {
     refresh()
   }
 
-  // Vacía lo efímero del hilo actual (undo, Propuesta) y carga mensajes + anillo dados.
-  const load = useCallback(
-    (id: string, msgs: ModelMessage[], m: Meter | null = null) => {
-      session.clear()
-      setChatId(id)
-      setMeter(m)
-      setMessages(msgs)
-      setTurnState(IDLE)
-    },
-    [session],
-  )
+  const reset = () => setThread(createThread())
 
-  const reset = (id: string = crypto.randomUUID()) => load(id, [])
+  function openChat(id: string) {
+    const chat = chats.find((c) => c.id === id)
+    if (chat && canSwitch) setThread(createThread(chat))
+  }
 
-  // Cambiar de chat: no con el Agente ocupado ni con una Propuesta pendiente (se perdería).
-  const canSwitch = !busy && proposal?.status !== "pending"
-  const openChat = useCallback(
-    (id: string) => {
-      const c = chats.find((x) => x.id === id)
-      if (c && canSwitch) load(c.id, c.messages, c.meter)
-    },
-    [chats, canSwitch, load],
-  )
-
-  // Borrar: si era el activo pasa a uno nuevo.
   function remove(id: string) {
     deleted.current.add(id)
-    setStored(CHATS_KEY, JSON.stringify(chats.filter((c) => c.id !== id)))
+    const remaining = chats.filter((c) => c.id !== id)
+    setStored(CHATS_KEY, JSON.stringify(remaining))
     if (id === chatId) {
       abort.current?.abort()
-      reset()
+      // Desde un enlace, mantener la pantalla de chat si queda historial; en el panel, empezar vacío.
+      setThread(createThread(routeId && !busy ? remaining[0] : undefined))
     }
   }
 

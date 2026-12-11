@@ -1,3 +1,4 @@
+import type { RankedItem } from "@/core/agent/rank-context"
 import type { Attachment } from "@/core/agent/attachments"
 import { docToMarkdown } from "@/core/lib/tiptap-markdown"
 import { habitState, notebookNotes } from "@/core/store/derive"
@@ -86,4 +87,34 @@ export async function readFile(f: File): Promise<Attachment> {
     attrs: { nombre: f.name },
     body: await f.text(),
   }
+}
+
+export type Picked = { label: string; attachment: Attachment }
+
+// Adjunto → clave `kind:id` de `rankContext`, para no volver a ofrecer lo ya adjuntado.
+export const takenKeys = (picked: Picked[]) =>
+  picked.flatMap(({ attachment: a }) => {
+    if (a.kind !== "text") return []
+    if (a.tag === "habitos") return ["habito:*"]
+    return a.tag === "nota" || a.tag === "notebook" || a.tag === "habito"
+      ? [`${a.tag}:${a.attrs.id}`]
+      : []
+  })
+
+// Opción del picker → referencia que sabe resolver `resolveRef`.
+export const toRef = (o: Pick<RankedItem, "kind" | "id">): AttachRef =>
+  o.kind === "habito" && o.id === "*" ? ALL_HABITS : { kind: o.kind, id: o.id }
+
+// Un chip por referencia: re-elegir la misma no la duplica.
+export const addPicked = <T extends Picked>(list: T[], p: T): T[] =>
+  list.some(
+    (x) => x.label === p.label && JSON.stringify(x.attachment) === JSON.stringify(p.attachment),
+  )
+    ? list
+    : [...list, p]
+
+// `@` tras inicio o espacio, hasta el caret. `start` = índice del `@`.
+export function findMention(text: string, caret: number) {
+  const m = /(^|\s)@(\S*)$/.exec(text.slice(0, caret))
+  return m ? { query: m[2], start: caret - m[2].length - 1 } : null
 }

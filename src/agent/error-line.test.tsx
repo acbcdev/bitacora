@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react"
-import { ErrorLine, describeError } from "@/agent/error-line"
+import { ErrorLine } from "@/agent/error-line"
+import { describeError } from "@/agent/describe-error"
 
 test("describeError traduce lo conocido y cae en el genérico", () => {
   expect(describeError('401 {"error":"invalid x-api-key"}')).toMatch(/key/)

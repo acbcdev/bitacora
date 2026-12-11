@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react"
 import type { ModelMessage } from "ai"
 import { ToolBlock } from "@/agent/tool-block"
-import { toolResults } from "@/agent/agent-panel"
+import { toolResults } from "@/agent/tool-results"
 
 test("resultado de error: estado «falló» en destructive, no «completado»", () => {
   render(<ToolBlock name="leer_nota" input={{}} result="id inexistente" isError busy={false} />)

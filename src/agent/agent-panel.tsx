@@ -1,3 +1,4 @@
+import { toolResults } from "@/agent/tool-results"
 import { useEffect, useRef, useState } from "react"
 import { useMatch } from "react-router-dom"
 import {
@@ -15,6 +16,7 @@ import {
 } from "lucide-react"
 import { toast } from "sonner"
 import { useIsMobile } from "@/core/lib/hooks/use-mobile"
+import { keyedItems } from "@/core/lib/keyed-items"
 import { cn } from "@/core/lib/utils"
 import type { ModelMessage } from "ai"
 import { Button } from "@/core/ui/button"
@@ -47,13 +49,16 @@ import type { AgentSettings, ProviderConfig } from "@/core/agent/provider"
 import { SKILL_TAG } from "@/core/agent/attachments"
 import { useAgentUi } from "@/agent/agent-ui"
 import { useChatInput } from "@/agent/use-chat-input"
-import { useChatRoute } from "@/agent/use-chat-route"
+import { useChatNavigation } from "@/agent/use-chat-route"
 import { useDraftHistory } from "@/agent/use-draft-history"
-import { SlashMenu, useSlash } from "@/agent/slash-menu"
+import { SlashMenu } from "@/agent/slash-menu"
+import { useSlash } from "@/agent/use-slash"
 import { useSkills } from "@/agent/use-skills"
-import { AttachMenu, takenKeys, toRef } from "@/agent/attach-menu"
+import { AttachMenu } from "@/agent/attach-menu"
+import { takenKeys, toRef } from "@/agent/attachments"
 import { ChatMarkdown } from "@/agent/chat-markdown"
-import { ErrorLine, describeError } from "@/agent/error-line"
+import { ErrorLine } from "@/agent/error-line"
+import { describeError } from "@/agent/describe-error"
 import { UserMessage } from "@/agent/user-message"
 import { MentionMenu, useMention } from "@/agent/mention-menu"
 import { ToolBlock } from "@/agent/tool-block"
@@ -81,22 +86,6 @@ function useOpenContext(): OpenContext {
     return nb ? { kind: "notebook", id: nb.id, title: nb.name } : null
   })
   return dialogNote ? { kind: "nota", ...dialogNote } : (data ?? null)
-}
-
-// Resultado de cada tool-call (viene en un mensaje `tool` aparte, por toolCallId).
-export function toolResults(messages: ModelMessage[]) {
-  const out = new Map<string, { text: string; isError: boolean }>()
-  for (const m of messages)
-    if (m.role === "tool")
-      for (const p of m.content)
-        if (p.type === "tool-result") {
-          const o = p.output as { type?: string; value?: unknown }
-          out.set(p.toolCallId, {
-            text: typeof o.value === "string" ? o.value : JSON.stringify(o.value ?? o, null, 2),
-            isError: o.type === "error-text" || o.type === "error-json",
-          })
-        }
-  return out
 }
 
 const RECENT = 5
@@ -194,6 +183,17 @@ function invokedSkill(content: ModelMessage["content"]) {
   }
 }
 
+function messagePartKey(part: { type: string; text?: string; toolCallId?: string }) {
+  return JSON.stringify([part.type, part.toolCallId ?? part.text])
+}
+
+function messageKey(message: ModelMessage) {
+  const { role, content } = message
+  // No usar el contenido de archivos adjuntos ni los resultados como claves.
+  const text = typeof content === "string" ? content : content.map(messagePartKey)
+  return JSON.stringify([role, text])
+}
+
 function Thread({
   messages,
   busy,
@@ -206,15 +206,14 @@ function Thread({
   to?: number
 }) {
   const results = toolResults(messages)
-  return messages.slice(from, to).map((m, k) => {
-    const i = from + k
+  return keyedItems(messages.slice(from, to), messageKey).map(({ key, item: m }) => {
     if (m.role === "user") {
       const parts = Array.isArray(m.content) ? m.content : []
       // El Skill invocado va como segunda parte (`userMessage`): en la UI es un ToolBlock, no texto.
       const skill = invokedSkill(m.content)
       const attached = parts.length - 1 - (skill ? 1 : 0)
       return (
-        <div key={i} className="flex flex-col gap-2">
+        <div key={key} className="flex flex-col gap-2">
           <UserMessage>
             {typeof m.content === "string"
               ? m.content
@@ -234,22 +233,22 @@ function Thread({
     }
     if (m.role !== "assistant" || typeof m.content === "string")
       return m.role === "assistant" ? (
-        <ChatMarkdown key={i}>{m.content as string}</ChatMarkdown>
+        <ChatMarkdown key={key}>{m.content as string}</ChatMarkdown>
       ) : null
     return (
-      <div key={i} className="flex flex-col gap-2">
-        {m.content.map((part, j) =>
+      <div key={key} className="flex flex-col gap-2">
+        {keyedItems(m.content, messagePartKey).map(({ key: partKey, item: part }) =>
           part.type === "text" ? (
-            <ChatMarkdown key={j}>{part.text}</ChatMarkdown>
+            <ChatMarkdown key={partKey}>{part.text}</ChatMarkdown>
           ) : part.type === "reasoning" ? (
             part.text ? (
-              <ReasoningBlock key={j} ms={thinkingMs(part)}>
+              <ReasoningBlock key={partKey} ms={thinkingMs(part)}>
                 {part.text}
               </ReasoningBlock>
             ) : null
           ) : part.type === "tool-call" ? (
             <ToolBlock
-              key={j}
+              key={partKey}
               name={part.toolName}
               input={part.input}
               result={results.get(part.toolCallId)?.text}
@@ -263,6 +262,243 @@ function Thread({
   })
 }
 
+type ChatState = ReturnType<typeof useAgentChat>
+
+function ChatHeader({
+  chat,
+  onSelect,
+  onNew,
+}: {
+  chat: Pick<ChatState, "messages" | "chats" | "chatId" | "canSwitch" | "busy" | "remove">
+  onSelect: (id: string) => void
+  onNew: () => void
+}) {
+  const { messages, chats, chatId, canSwitch, busy, remove } = chat
+  const { close, expand, docked } = useChatHeaderControls(chatId)
+  // PanelControls ocupa la esquina del notebook en desktop: el header le deja sitio.
+  return (
+    <header className={cn("flex h-12 shrink-0 items-center gap-1 px-3", docked && "pr-17")}>
+      <ChatsMenu
+        title={chatTitle(messages)}
+        chats={chats}
+        activeId={chatId}
+        disabled={!canSwitch}
+        onOpen={onSelect}
+        onRemove={remove}
+      />
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Nuevo chat"
+            className="ml-auto shrink-0"
+            disabled={busy || messages.length === 0}
+            onClick={onNew}
+          >
+            <Plus />
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent>Nuevo chat</TooltipContent>
+      </Tooltip>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label={expand.label}
+            className="shrink-0"
+            onClick={expand.run}
+          >
+            <expand.Icon />
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent>{expand.label}</TooltipContent>
+      </Tooltip>
+      {!docked && (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label={close.label}
+              className="shrink-0"
+              onClick={close.run}
+            >
+              <close.Icon />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>
+            {close.label} <Kbd>{close.key}</Kbd>
+          </TooltipContent>
+        </Tooltip>
+      )}
+    </header>
+  )
+}
+
+function useChatHeaderControls(chatId: string) {
+  const { route, back, showChat } = useChatNavigation()
+  const { setOpen, dialogHost, dialogUi, setDialogUi } = useAgentUi()
+  const isMobile = useIsMobile()
+  const docked = !!useMatch("/notebook/:id/*") && !isMobile && !route
+  // En el dialog se amplía la card sin salir de la nota.
+  if (dialogHost)
+    return {
+      docked,
+      expand: {
+        label: dialogUi.wide ? "Reducir" : "Ampliar",
+        Icon: dialogUi.wide ? Minimize2 : Maximize2,
+        run: () => setDialogUi({ wide: !dialogUi.wide }),
+      },
+      close: {
+        label: "Minimizar",
+        Icon: ChevronDown,
+        key: "Esc",
+        run: () => setDialogUi({ min: true }),
+      },
+    }
+  if (route)
+    return {
+      docked,
+      expand: { label: "Contraer", Icon: Minimize2, run: () => back({ reopen: true }) },
+      close: { label: "Cerrar", Icon: X, key: "⌘.", run: () => back({ reopen: false }) },
+    }
+  return {
+    docked,
+    expand: { label: "Abrir en grande", Icon: Maximize2, run: () => showChat(chatId) },
+    close: { label: "Cerrar", Icon: ChevronsRight, key: "⌘.", run: () => setOpen(false) },
+  }
+}
+
+function UndoTurn({
+  labels,
+  blocked,
+  undo,
+}: {
+  labels: ChatState["undoable"]
+  blocked: ChatState["blocked"]
+  undo: ChatState["undo"]
+}) {
+  return (
+    <div className="flex flex-col gap-2 rounded-xl border p-3 text-sm">
+      <span className="mono-dim">Último cambio aplicado: {labels.join(" · ")}</span>
+      {blocked && (
+        <p role="alert" className="text-destructive">
+          Esto cambió desde que se aplicó: {blocked.join(", ")}
+        </p>
+      )}
+      <div className="flex gap-2">
+        {blocked ? (
+          <Button size="sm" variant="destructive" onClick={() => void undo({ force: true })}>
+            Deshacer igual
+          </Button>
+        ) : (
+          <Button size="sm" variant="outline" onClick={() => void undo()}>
+            Deshacer
+          </Button>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function LiveResponse({ busy, live, tool }: Pick<ChatState, "busy" | "live" | "tool">) {
+  return (
+    <>
+      {live.reasoning && <ReasoningBlock live>{live.reasoning}</ReasoningBlock>}
+      {live.text && <ChatMarkdown>{live.text}</ChatMarkdown>}
+      {busy && !live.reasoning && !live.text && (
+        <span role="status" className="shimmer w-fit text-sm text-muted-foreground">
+          {tool === "read" ? "Leyendo…" : tool ? "Preparando cambios…" : "Pensando…"}
+        </span>
+      )}
+    </>
+  )
+}
+
+function TurnFeedback({
+  chat,
+  context: turnOpen,
+}: {
+  chat: Pick<
+    ChatState,
+    | "proposal"
+    | "approve"
+    | "discard"
+    | "undoable"
+    | "busy"
+    | "blocked"
+    | "undo"
+    | "live"
+    | "tool"
+    | "error"
+    | "retryable"
+    | "retry"
+    | "malformed"
+    | "last"
+    | "resume"
+  >
+  context: OpenContext
+}) {
+  const {
+    proposal,
+    approve,
+    discard,
+    undoable,
+    busy,
+    blocked,
+    undo,
+    live,
+    tool,
+    error,
+    retryable,
+    retry,
+    malformed,
+    last,
+    resume,
+  } = chat
+  return (
+    <>
+      {proposal && (
+        <ProposalCard
+          proposal={proposal.value}
+          status={proposal.status}
+          onApprove={(edited) => void approve(edited)}
+          onDiscard={discard}
+        />
+      )}
+      {!busy && undoable.length > 0 && <UndoTurn labels={undoable} blocked={blocked} undo={undo} />}
+      <LiveResponse busy={busy} live={live} tool={tool} />
+      {error && (
+        <ErrorLine
+          title={describeError(error)}
+          detail={error}
+          action={retryable && !busy ? "Reintentar" : undefined}
+          onAction={() => void retry(turnOpen)}
+        />
+      )}
+      {malformed !== null && (
+        <ErrorLine
+          title="El modelo no logró llamar bien a las tools."
+          detail={malformed}
+          action="Reintentar"
+          onAction={() => void retry(turnOpen)}
+        />
+      )}
+      {/* Los tokens viven en el anillo del composer; acá solo cómo terminó el turno. */}
+      {last && !busy && (last.finish === "limit" || last.finish === "aborted") && (
+        <ErrorLine
+          info
+          title={last.finish === "limit" ? "Llegué al límite de pasos." : "Detenido."}
+          action="Continuar"
+          onAction={() => void resume(turnOpen)}
+        />
+      )}
+    </>
+  )
+}
+
 function Chat({
   provider,
   modelId,
@@ -272,50 +508,20 @@ function Chat({
   modelId: string
   settings: AgentSettings
 }) {
-  const {
-    messages,
-    chatId,
-    chats,
-    canSwitch,
-    openChat,
-    remove,
-    busy,
-    error,
-    malformed,
-    last,
-    meter,
-    proposal,
-    send,
-    retry,
-    resume,
-    retryable,
-    stop,
-    approve,
-    discard,
-    undoable,
-    blocked,
-    undo,
-    reset,
-    hasApplied,
-    tool,
-    live,
-  } = useAgentChat(provider, modelId)
-  const { route, back, navigate } = useChatRoute(chatId, chats, canSwitch, openChat)
-  const { setOpen, dialogHost, dialogUi, setDialogUi } = useAgentUi()
-  // En el dialog "Abrir en grande" navegaría a /chat/:id y sacaría de la nota: ahí agranda la card.
-  const expandLabel = dialogHost
-    ? dialogUi.wide
-      ? "Reducir"
-      : "Ampliar"
-    : route
-      ? "Contraer"
-      : "Abrir en grande"
+  const { route, navigate, state } = useChatNavigation()
+  const routeId = route?.params.id
+  const chat = useAgentChat(provider, modelId, routeId)
+  const { messages, chatId, busy, meter, send, stop, undo, undoable, proposal, reset, hasApplied } =
+    chat
+  // El hilo ya está resuelto en render. El efecto solo refleja el ID definitivo en el historial.
+  useEffect(() => {
+    if (routeId && routeId !== chatId) navigate(`/chat/${chatId}`, { replace: true, state })
+  }, [routeId, chatId, navigate, state])
   // Acción que pierde el undo (nuevo chat / cambiar de chat) pendiente de confirmar.
   const [confirm, setConfirm] = useState<(() => void) | null>(null)
   const guard = (fn: () => void) => (hasApplied() ? setConfirm(() => fn) : fn())
   const caps = provider.models.find((m) => m.id === modelId)?.caps
   const isMobile = useIsMobile()
-  const docked = !!useMatch("/notebook/:id/*") && !isMobile && !route
   // Mobile: el toast con Deshacer sobrevive al Drawer (el chat vive en AgentHost, no en el Drawer).
   const applied = proposal?.status === "applied"
   useEffect(() => {
@@ -349,11 +555,7 @@ function Chat({
   function newChat() {
     ci.clearDraft()
     if (busy || messages.length === 0) return
-    guard(() => {
-      const id = crypto.randomUUID()
-      reset(id)
-      if (route) navigate(`/chat/${id}`)
-    })
+    guard(reset)
   }
   // Otro dialog de otra nota = chat limpio (no arrastra el hilo de la nota anterior). Reabrir la
   // misma nota conserva el hilo. Sin `guard`: cambiar de nota ya es salir del chat, sin confirmar.
@@ -363,7 +565,7 @@ function Chat({
     if (!dialogNoteId) return
     if (lastDialogNote.current && lastDialogNote.current !== dialogNoteId && !busy) {
       ci.clearDraft()
-      reset(crypto.randomUUID())
+      reset()
     }
     lastDialogNote.current = dialogNoteId
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -395,96 +597,7 @@ function Chat({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      {/* Acoplado al notebook (desktop): PanelControls ocupa la esquina — el header le deja sitio
-          (56px + 12) y la ✕ sobra (el trigger oculta el panel). Sin ícono de Bot al inicio. */}
-      <header className={cn("flex h-12 shrink-0 items-center gap-1 px-3", docked && "pr-17")}>
-        <ChatsMenu
-          title={chatTitle(messages)}
-          chats={chats}
-          activeId={chatId}
-          disabled={!canSwitch}
-          onOpen={(id) =>
-            guard(() => {
-              openChat(id)
-              if (route) navigate(`/chat/${id}`)
-            })
-          }
-          onRemove={remove}
-        />
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label="Nuevo chat"
-              className="ml-auto shrink-0"
-              disabled={busy || messages.length === 0}
-              onClick={newChat}
-            >
-              <Plus />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>Nuevo chat</TooltipContent>
-        </Tooltip>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label={expandLabel}
-              className="shrink-0"
-              onClick={() =>
-                dialogHost
-                  ? setDialogUi({ wide: !dialogUi.wide })
-                  : route
-                    ? back({ reopen: true })
-                    : navigate(`/chat/${chatId}`)
-              }
-            >
-              {route || (dialogHost && dialogUi.wide) ? <Minimize2 /> : <Maximize2 />}
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>{expandLabel}</TooltipContent>
-        </Tooltip>
-        {!docked && (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label={dialogHost ? "Minimizar" : "Cerrar"}
-                className="shrink-0"
-                onClick={() =>
-                  dialogHost
-                    ? setDialogUi({ min: true })
-                    : route
-                      ? back({ reopen: false })
-                      : setOpen(false)
-                }
-              >
-                {dialogHost ? (
-                  <ChevronDown />
-                ) : route ? (
-                  <X />
-                ) : (
-                  <ChevronsRight className="size-5" />
-                )}
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>
-              {dialogHost ? (
-                <>
-                  Minimizar <Kbd>Esc</Kbd>
-                </>
-              ) : (
-                <>
-                  Cerrar <Kbd>⌘.</Kbd>
-                </>
-              )}
-            </TooltipContent>
-          </Tooltip>
-        )}
-      </header>
+      <ChatHeader chat={chat} onSelect={(id) => guard(() => chat.openChat(id))} onNew={newChat} />
       <AlertDialog open={!!confirm} onOpenChange={(o) => o || setConfirm(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
@@ -526,7 +639,7 @@ function Chat({
               </div>
             </div>
           )}
-          <Thread messages={messages} busy={busy} to={Math.max(lastUser, 0)} />
+          <Thread key={chatId} messages={messages} busy={busy} to={Math.max(lastUser, 0)} />
           {/* min-h-full: el turno ocupa al menos el alto visible, así el mensaje enviado puede
               subir arriba con espacio libre debajo para la respuesta. */}
           <div
@@ -536,72 +649,8 @@ function Chat({
               messages.length > 0 && "min-h-full pb-16",
             )}
           >
-            <Thread messages={messages} busy={busy} from={Math.max(lastUser, 0)} />
-            {proposal && (
-              <ProposalCard
-                proposal={proposal.value}
-                status={proposal.status}
-                onApprove={(edited) => void approve(edited)}
-                onDiscard={discard}
-              />
-            )}
-            {undoable.length > 0 && !busy && (
-              <div className="flex flex-col gap-2 rounded-xl border p-3 text-sm">
-                <span className="mono-dim">Último cambio aplicado: {undoable.join(" · ")}</span>
-                {blocked && (
-                  <p role="alert" className="text-destructive">
-                    Esto cambió desde que se aplicó: {blocked.join(", ")}
-                  </p>
-                )}
-                <div className="flex gap-2">
-                  {blocked ? (
-                    <Button
-                      size="sm"
-                      variant="destructive"
-                      onClick={() => void undo({ force: true })}
-                    >
-                      Deshacer igual
-                    </Button>
-                  ) : (
-                    <Button size="sm" variant="outline" onClick={() => void undo()}>
-                      Deshacer
-                    </Button>
-                  )}
-                </div>
-              </div>
-            )}
-            {live.reasoning && <ReasoningBlock live>{live.reasoning}</ReasoningBlock>}
-            {live.text && <ChatMarkdown>{live.text}</ChatMarkdown>}
-            {busy && !live.reasoning && !live.text && (
-              <span role="status" className="shimmer w-fit text-sm text-muted-foreground">
-                {tool === "read" ? "Leyendo…" : tool ? "Preparando cambios…" : "Pensando…"}
-              </span>
-            )}
-            {error && (
-              <ErrorLine
-                title={describeError(error)}
-                detail={error}
-                action={retryable && !busy ? "Reintentar" : undefined}
-                onAction={() => void retry(turnOpen)}
-              />
-            )}
-            {malformed !== null && (
-              <ErrorLine
-                title="El modelo no logró llamar bien a las tools."
-                detail={malformed}
-                action="Reintentar"
-                onAction={() => void retry(turnOpen)}
-              />
-            )}
-            {/* Los tokens viven en el anillo del composer; acá solo cómo terminó el turno. */}
-            {last && !busy && (last.finish === "limit" || last.finish === "aborted") && (
-              <ErrorLine
-                info
-                title={last.finish === "limit" ? "Llegué al límite de pasos." : "Detenido."}
-                action="Continuar"
-                onAction={() => void resume(turnOpen)}
-              />
-            )}
+            <Thread key={chatId} messages={messages} busy={busy} from={Math.max(lastUser, 0)} />
+            <TurnFeedback chat={chat} context={turnOpen} />
           </div>
         </div>
       </div>
@@ -627,9 +676,9 @@ function Chat({
                     </Button>
                   </span>
                 )}
-                {picked.map((p, i) => (
+                {picked.map((p) => (
                   <span
-                    key={i}
+                    key={p.id}
                     className="flex w-fit max-w-full items-center gap-1 rounded-pill bg-muted py-0.5 pr-1 pl-3 text-xs"
                   >
                     <span className="truncate">{p.label}</span>
@@ -637,7 +686,7 @@ function Chat({
                       variant="ghost"
                       size="icon-xs"
                       aria-label="Quitar adjunto"
-                      onClick={() => ci.unpick(i)}
+                      onClick={() => ci.unpick(p.id)}
                     >
                       <X />
                     </Button>
@@ -704,27 +753,40 @@ function Chat({
   )
 }
 
+function AgentSetup() {
+  const { openSettings, dialogHost, setDialogUi, setOpen } = useAgentUi()
+  const { route, back } = useChatNavigation()
+  const close = () => {
+    if (dialogHost) setDialogUi({ min: true })
+    else if (route) back({ reopen: false })
+    else setOpen(false)
+  }
+
+  return (
+    <Empty className="min-h-0 justify-center-safe overflow-y-auto">
+      <EmptyHeader>
+        <Bot className="size-6 text-muted-foreground" />
+        <EmptyTitle>Sin Proveedor</EmptyTitle>
+        <EmptyDescription>
+          Configurá un Proveedor (Anthropic, OpenRouter o uno compatible con OpenAI) para hablar con
+          el Agente. Las keys viven solo en este navegador.
+        </EmptyDescription>
+      </EmptyHeader>
+      <EmptyContent>
+        <Button onClick={openSettings}>Configurar Proveedor</Button>
+        <Button variant="ghost" onClick={close}>
+          {dialogHost ? "Minimizar" : "Cerrar"}
+        </Button>
+      </EmptyContent>
+    </Empty>
+  )
+}
+
 // Contenido del Agente (sidebar propio o pestaña del notebook). Es el chunk lazy: el AI SDK
 // baja recién la primera vez que se abre.
 export default function AgentPanel() {
   const { settings, active } = useAgentSettings()
-  const { openSettings } = useAgentUi()
-  if (!active)
-    return (
-      <Empty>
-        <EmptyHeader>
-          <Bot className="size-6 text-muted-foreground" />
-          <EmptyTitle>Sin Proveedor</EmptyTitle>
-          <EmptyDescription>
-            Configurá un Proveedor (Anthropic, OpenRouter o uno compatible con OpenAI) para hablar
-            con el Agente. Las keys viven solo en este navegador.
-          </EmptyDescription>
-        </EmptyHeader>
-        <EmptyContent>
-          <Button onClick={openSettings}>Configurar Proveedor</Button>
-        </EmptyContent>
-      </Empty>
-    )
+  if (!active) return <AgentSetup />
   // key: cambiar de Proveedor/modelo arranca un hilo limpio.
   return (
     <Chat

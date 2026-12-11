@@ -1,3 +1,4 @@
+import { mapConcurrent } from "@/core/lib/map-concurrent"
 import { useRef, useState } from "react"
 import { Paperclip, Plus, Search } from "lucide-react"
 import { toast } from "sonner"
@@ -7,32 +8,8 @@ import { store } from "@/core/store"
 import type { OpenContext } from "@/core/agent/prompt"
 import { ContextList, useContextList, type ContextOption } from "@/agent/context-list"
 import type { Caps } from "@/core/agent/capabilities"
-import { supportsVision, type Attachment } from "@/core/agent/attachments"
-import { ALL_HABITS, readFile, resolveRef, type AttachRef } from "@/agent/attachments"
-
-export type Picked = { label: string; attachment: Attachment }
-
-// Adjunto → clave `kind:id` de `rankContext`, para no volver a ofrecer lo ya adjuntado.
-export const takenKeys = (picked: Picked[]) =>
-  picked.flatMap(({ attachment: a }) => {
-    if (a.kind !== "text") return []
-    if (a.tag === "habitos") return ["habito:*"]
-    return a.tag === "nota" || a.tag === "notebook" || a.tag === "habito"
-      ? [`${a.tag}:${a.attrs.id}`]
-      : []
-  })
-
-// Opción del picker → referencia que sabe resolver `resolveRef`.
-export const toRef = (o: ContextOption): AttachRef =>
-  o.kind === "habito" && o.id === "*" ? ALL_HABITS : { kind: o.kind, id: o.id }
-
-// Un chip por referencia: re-elegir la misma no la duplica.
-export const addPicked = (list: Picked[], p: Picked) =>
-  list.some(
-    (x) => x.label === p.label && JSON.stringify(x.attachment) === JSON.stringify(p.attachment),
-  )
-    ? list
-    : [...list, p]
+import { supportsVision } from "@/core/agent/attachments"
+import { readFile, resolveRef, toRef, type AttachRef, type Picked } from "@/agent/attachments"
 
 // Referencia → adjunto (con toast si falla). Lo comparten el `+` y el `@` del composer.
 export function usePickRef(onPick: (p: Picked) => void) {
@@ -57,6 +34,7 @@ export function AttachMenu({
   taken: string[]
   onPick: (p: Picked) => void
 }) {
+  const searchInput = useRef<HTMLInputElement>(null)
   const fileInput = useRef<HTMLInputElement>(null)
   const [on, setOn] = useState(false)
   const [q, setQ] = useState("")
@@ -74,14 +52,19 @@ export function AttachMenu({
   }
 
   async function pickFiles(files: FileList | null) {
-    for (const f of files ?? []) {
-      try {
-        onPick({ label: f.name, attachment: await readFile(f) })
-      } catch (e) {
-        toast.error(e instanceof Error ? e.message : String(e))
-      }
-    }
+    const batch = Array.from(files ?? [])
     if (fileInput.current) fileInput.current.value = ""
+    const results = await mapConcurrent(batch, 4, async (f) => {
+      try {
+        return { picked: { label: f.name, attachment: await readFile(f) } }
+      } catch (error) {
+        return { error: error instanceof Error ? error.message : String(error) }
+      }
+    })
+    for (const result of results) {
+      if (result.picked) onPick(result.picked)
+      else toast.error(result.error)
+    }
   }
 
   return (
@@ -104,12 +87,16 @@ export function AttachMenu({
           side="top"
           align="start"
           variant="search"
+          onOpenAutoFocus={(e) => {
+            e.preventDefault()
+            searchInput.current?.focus()
+          }}
           className="h-80 w-96 max-w-[calc(100vw-1.5rem)]"
         >
           <div className="flex shrink-0 items-center gap-2 border-b px-3">
             <Search className="size-4 text-muted-foreground" />
             <input
-              autoFocus
+              ref={searchInput}
               aria-label="Buscar contexto"
               value={q}
               onChange={(e) => setQ(e.target.value)}
