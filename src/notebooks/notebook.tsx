@@ -161,7 +161,7 @@ export function Notebook({ focus, onToggleFocus }: { focus: boolean; onToggleFoc
   }
 
   const read = notes.filter((n) => (stats?.byNote.get(n.id)?.count ?? 0) > 0).length
-  const pct = notes.length ? Math.round((read / notes.length) * 100) : 0
+  const pct = readPercent(read, notes.length)
 
   // Loading ANTES que "no encontrado": notebooks y notas salen del mismo snapshot, así que mientras
   // carga `notebook` es undefined y sin este orden flasheaba el "no existe".
@@ -172,19 +172,7 @@ export function Notebook({ focus, onToggleFocus }: { focus: boolean; onToggleFoc
     innerWidth >= 1536 ? 400 : innerWidth >= 1280 ? 336 : 272,
   )
   if (isLoading) return <NotebookSkeleton />
-  if (!notebook)
-    return (
-      <div className="mx-auto max-w-read px-4 pt-9 sm:px-8 md:max-w-note md:px-20">
-        <div className="mb-8 flex h-8 items-center">
-          <Link to="/" className="mono-dim hover:text-foreground">
-            ← notebooks
-          </Link>
-        </div>
-        <h1 className="text-4xl font-semibold tracking-tighter text-muted-foreground">
-          Este notebook no existe.
-        </h1>
-      </div>
-    )
+  if (!notebook) return <MissingNotebook />
 
   // Índice del notebook: header + búsqueda + notas + Nueva nota. Desktop: segundo Sidebar (derecha).
   // Mobile: adentro del bottom sheet. Mismo contenido, otro contenedor. Variant E ("UI Bitácora",
@@ -277,39 +265,99 @@ export function Notebook({ focus, onToggleFocus }: { focus: boolean; onToggleFoc
       )}
 
       {isMobile && (
-        // Un solo Drawer con pestañas "Notas | Agente": la pastilla abre en Notas, el ícono en Agente.
-        <Drawer
-          open={indexSheet || agent.open}
-          onOpenChange={(o) => {
-            if (o) return
-            setIndexSheet(false)
-            agent.setOpen(false)
-          }}
+        <MobileNotebookIndex
+          focus={focus}
+          barSlot={barSlot}
+          indexOpen={indexSheet}
+          setIndexOpen={setIndexSheet}
+          position={selected ? notes.indexOf(selected) + 1 : null}
+          total={notes.length}
         >
-          <DrawerContent className={DRAWER_TALL}>
-            <DrawerTitle className="sr-only">Notas y Agente</DrawerTitle>
-            <DrawerDescription className="sr-only">
-              Elegí una nota para abrirla o hablá con el Agente
-            </DrawerDescription>
-            <Tabs
-              value={agent.open ? "agent" : "notes"}
-              onValueChange={(v) => {
-                agent.setOpen(v === "agent")
-                setIndexSheet(v !== "agent")
-              }}
-              className="shrink-0 px-4 pt-3"
-            >
-              <TabsList className="w-full">
-                <TabsTrigger value="notes">Notas</TabsTrigger>
-                <TabsTrigger value="agent">Agente</TabsTrigger>
-              </TabsList>
-            </Tabs>
-            {agent.open ? <AgentSlot /> : index}
-          </DrawerContent>
-        </Drawer>
+          {index}
+        </MobileNotebookIndex>
       )}
-      {isMobile &&
-        !focus &&
+
+      {/* Borrar deja la pantalla sin notebook que mostrar, así que vuelve a la lista. */}
+      <ConfirmDelete
+        open={dialog === "delete"}
+        onOpenChange={(open) => setDialog(open ? "delete" : null)}
+        what={notebook.name}
+        onConfirm={() => deleteNotebook.mutate(notebook.id, { onSuccess: () => navigate("/") })}
+      />
+    </SidebarProvider>
+  )
+}
+
+function readPercent(read: number, total: number) {
+  return total ? Math.round((read / total) * 100) : 0
+}
+
+function MissingNotebook() {
+  return (
+    <div className="mx-auto max-w-read px-4 pt-9 sm:px-8 md:max-w-note md:px-20">
+      <div className="mb-8 flex h-8 items-center">
+        <Link to="/" className="mono-dim hover:text-foreground">
+          ← notebooks
+        </Link>
+      </div>
+      <h1 className="text-4xl font-semibold tracking-tighter text-muted-foreground">
+        Este notebook no existe.
+      </h1>
+    </div>
+  )
+}
+
+function MobileNotebookIndex({
+  focus,
+  barSlot,
+  indexOpen,
+  setIndexOpen,
+  position,
+  total,
+  children,
+}: {
+  focus: boolean
+  barSlot: HTMLElement | null
+  indexOpen: boolean
+  setIndexOpen: (open: boolean) => void
+  position: number | null
+  total: number
+  children: React.ReactNode
+}) {
+  const agent = useAgentUi()
+  return (
+    <>
+      {/* Un solo Drawer: la pastilla abre en Notas, el ícono en Agente. */}
+      <Drawer
+        open={indexOpen || agent.open}
+        onOpenChange={(o) => {
+          if (o) return
+          setIndexOpen(false)
+          agent.setOpen(false)
+        }}
+      >
+        <DrawerContent className={DRAWER_TALL}>
+          <DrawerTitle className="sr-only">Notas y Agente</DrawerTitle>
+          <DrawerDescription className="sr-only">
+            Elegí una nota para abrirla o hablá con el Agente
+          </DrawerDescription>
+          <Tabs
+            value={agent.open ? "agent" : "notes"}
+            onValueChange={(v) => {
+              agent.setOpen(v === "agent")
+              setIndexOpen(v !== "agent")
+            }}
+            className="shrink-0 px-4 pt-3"
+          >
+            <TabsList className="w-full">
+              <TabsTrigger value="notes">Notas</TabsTrigger>
+              <TabsTrigger value="agent">Agente</TabsTrigger>
+            </TabsList>
+          </Tabs>
+          {agent.open ? <AgentSlot /> : children}
+        </DrawerContent>
+      </Drawer>
+      {!focus &&
         barSlot &&
         createPortal(
           <>
@@ -323,28 +371,18 @@ export function Notebook({ focus, onToggleFocus }: { focus: boolean; onToggleFoc
             <button
               onClick={() => {
                 agent.setOpen(false)
-                setIndexSheet(true)
+                setIndexOpen(true)
               }}
               aria-label="Ver todas las notas"
               className="mr-1 flex h-11 shrink-0 cursor-pointer items-center gap-2 rounded-pill bg-muted px-4 text-base whitespace-nowrap transition-[background-color,scale] duration-150 ease-out active:scale-[0.98]"
             >
               <ListTree className="size-4 shrink-0 text-muted-foreground" />
-              <span className="tabular-nums">
-                {selected ? `${notes.indexOf(selected) + 1} / ${notes.length}` : "Notas"}
-              </span>
+              <span className="tabular-nums">{position ? `${position} / ${total}` : "Notas"}</span>
               <ChevronDown className="size-4 shrink-0 text-muted-foreground" />
             </button>
           </>,
           barSlot,
         )}
-
-      {/* Borrar deja la pantalla sin notebook que mostrar, así que vuelve a la lista. */}
-      <ConfirmDelete
-        open={dialog === "delete"}
-        onOpenChange={(open) => setDialog(open ? "delete" : null)}
-        what={notebook.name}
-        onConfirm={() => deleteNotebook.mutate(notebook.id, { onSuccess: () => navigate("/") })}
-      />
-    </SidebarProvider>
+    </>
   )
 }

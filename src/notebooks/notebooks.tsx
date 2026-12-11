@@ -41,25 +41,7 @@ export function Notebooks({ embed, hotkeys = !embed }: { embed?: boolean; hotkey
 
   const filters = useNotebookFilters(searchRef)
 
-  const pageSize = isMobile ? PAGE_SIZE_MOBILE : PAGE_SIZE
-  const { data, isLoading } = useNotebooksPage(
-    {
-      q: filters.debouncedQ,
-      status: filters.status,
-      sort: filters.sort,
-      reverse: filters.reverse,
-      page: filters.page,
-    },
-    pageSize,
-  )
-  const rows = data?.rows ?? []
-  const total = data?.total ?? 0
-  const pages = Math.max(Math.ceil(total / pageSize), 1)
-  // Distingue "todavía no creaste ningún notebook" de "los filtros no matchean nada": con paginado
-  // en server no hay una lista completa en cliente contra la cual comparar.
-  const filtering = !!filters.debouncedQ || filters.status !== "todos"
-  // Filas de la última carga sin filtrar, para dimensionar el skeleton (sample.ts).
-  useSaveSample(!!data && !filtering, { notebooks: Math.min(data?.total ?? 0, pageSize) })
+  const { rows, total, pages, filtering, isLoading } = useNotebookResults(filters, isMobile)
 
   // Borrar el último notebook de la última página la deja vacía: retroceder en vez de mostrar nada.
   useEffect(() => {
@@ -135,43 +117,18 @@ export function Notebooks({ embed, hotkeys = !embed }: { embed?: boolean; hotkey
 
       {isLoading || forceLoading() ? (
         <NotebookCardsSkeleton />
-      ) : view === "tabla" && !isMobile ? (
-        <>
-          {form === "new" && (
-            <div className="mb-3 max-w-md">
-              <NotebookEditCard notebook={null} onClose={close} />
-            </div>
-          )}
-          <NotebookTable
-            rows={rows}
-            selected={hotkeys && cursor ? filters.selected : -1}
-            filtering={filtering}
-            onOpen={(nb) => navigate(`/notebook/${nb.id}`)}
-            onEdit={setEditing}
-            onDelete={(id) => del.mutate(id)}
-            editing={form && form !== "new" ? form.id : null}
-            editor={form && form !== "new" && <NotebookEditCard notebook={form} onClose={close} />}
-          />
-        </>
       ) : (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {form === "new" && <NotebookEditCard notebook={null} onClose={close} />}
-          {rows.map((c, i) =>
-            form && form !== "new" && form.id === c.id ? (
-              <NotebookEditCard key={c.id} notebook={form} onClose={close} />
-            ) : (
-              <NotebookCard
-                key={c.id}
-                notebook={c}
-                active={hotkeys && cursor && i === filters.selected}
-                onOpen={(nb) => navigate(`/notebook/${nb.id}`)}
-                onEdit={setEditing}
-                onDelete={(id) => del.mutate(id)}
-              />
-            ),
-          )}
-          {rows.length === 0 && form !== "new" && <NotebookEmpty filtering={filtering} />}
-        </div>
+        <NotebookResults
+          table={view === "tabla" && !isMobile}
+          rows={rows}
+          selected={hotkeys && cursor ? filters.selected : -1}
+          filtering={filtering}
+          form={form}
+          onClose={close}
+          onOpen={(nb) => navigate(`/notebook/${nb.id}`)}
+          onEdit={setEditing}
+          onDelete={(id) => del.mutate(id)}
+        />
       )}
 
       {pages > 1 && <NotebookPagination page={filters.page} pages={pages} goToPage={goToPage} />}
@@ -183,6 +140,95 @@ export function Notebooks({ embed, hotkeys = !embed }: { embed?: boolean; hotkey
         onConfirm={(id) => del.mutate(id)}
         onClose={() => setConfirmingDelete(null)}
       />
+    </div>
+  )
+}
+
+function useNotebookResults(filters: ReturnType<typeof useNotebookFilters>, isMobile: boolean) {
+  const pageSize = isMobile ? PAGE_SIZE_MOBILE : PAGE_SIZE
+  const { data, isLoading } = useNotebooksPage(
+    {
+      q: filters.debouncedQ,
+      status: filters.status,
+      sort: filters.sort,
+      reverse: filters.reverse,
+      page: filters.page,
+    },
+    pageSize,
+  )
+  const rows = data?.rows ?? []
+  const total = data?.total ?? 0
+  const pages = Math.max(Math.ceil(total / pageSize), 1)
+  // Distingue "todavía no creaste ningún notebook" de "los filtros no matchean nada": con paginado
+  // en server no hay una lista completa en cliente contra la cual comparar.
+  const filtering = !!filters.debouncedQ || filters.status !== "todos"
+  // Filas de la última carga sin filtrar, para dimensionar el skeleton (sample.ts).
+  useSaveSample(!!data && !filtering, { notebooks: Math.min(data?.total ?? 0, pageSize) })
+
+  return { rows, total, pages, filtering, isLoading }
+}
+
+function NotebookResults({
+  table,
+  rows,
+  selected,
+  filtering,
+  form,
+  onClose,
+  onOpen,
+  onEdit,
+  onDelete,
+}: {
+  table: boolean
+  rows: NotebookRow[]
+  selected: number
+  filtering: boolean
+  form: Notebook | "new" | null
+  onClose: () => void
+  onOpen: (notebook: NotebookRow) => void
+  onEdit: (notebook: Notebook) => void
+  onDelete: (id: string) => void
+}) {
+  const editing = form === "new" ? null : form
+  if (table) {
+    return (
+      <>
+        {form === "new" && (
+          <div className="mb-3 max-w-md">
+            <NotebookEditCard notebook={null} onClose={onClose} />
+          </div>
+        )}
+        <NotebookTable
+          rows={rows}
+          selected={selected}
+          filtering={filtering}
+          onOpen={onOpen}
+          onEdit={onEdit}
+          onDelete={onDelete}
+          editing={editing?.id ?? null}
+          editor={editing && <NotebookEditCard notebook={editing} onClose={onClose} />}
+        />
+      </>
+    )
+  }
+  return (
+    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      {form === "new" && <NotebookEditCard notebook={null} onClose={onClose} />}
+      {rows.map((c, i) =>
+        editing && editing.id === c.id ? (
+          <NotebookEditCard key={c.id} notebook={editing} onClose={onClose} />
+        ) : (
+          <NotebookCard
+            key={c.id}
+            notebook={c}
+            active={i === selected}
+            onOpen={onOpen}
+            onEdit={onEdit}
+            onDelete={onDelete}
+          />
+        ),
+      )}
+      {rows.length === 0 && form !== "new" && <NotebookEmpty filtering={filtering} />}
     </div>
   )
 }

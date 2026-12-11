@@ -32,6 +32,7 @@ export function NotebookEditCard({
   const update = useUpdateNotebook()
   const { sourceOptions, areaOptions } = useNotebookFieldSuggestions()
   const ref = useRef<HTMLFormElement>(null)
+  const nameInput = useRef<HTMLInputElement>(null)
   const [name, setName] = useState(notebook?.name ?? "")
   const [icon, setIcon] = useState(notebook?.icon ?? null)
   const [source, setSource] = useState(notebook?.source ?? "")
@@ -41,6 +42,7 @@ export function NotebookEditCard({
   // puede nacer fuera de la vista.
   // Llaves: en Chrome scrollIntoView devuelve una Promise y React la tomaría como cleanup.
   useEffect(() => {
+    nameInput.current?.focus({ preventScroll: true })
     ref.current?.scrollIntoView({ block: "nearest" })
   }, [])
 
@@ -91,7 +93,7 @@ export function NotebookEditCard({
         />
         <input
           aria-label="Nombre"
-          autoFocus
+          ref={nameInput}
           required
           autoComplete="off"
           value={name}
