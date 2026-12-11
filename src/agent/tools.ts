@@ -41,7 +41,7 @@ function facade(action: "create" | "update", risk: "safe" | "unsafe", intro: str
       const hit = byEntity[entity as string]
       if (!hit) throw new Error(`entity inválida «${entity}». Válidas: ${ENTITIES.join(", ")}`)
       const valid = fieldsOf(entity as string)
-      const bad = Object.keys(rest).filter((k) => !valid.includes(k))
+      const bad = Object.keys(rest).filter((k) => !Object.hasOwn(hit.schema.properties, k))
       if (bad.length)
         throw new Error(`${entity} no acepta: ${bad.join(", ")}. Válidos: ${valid.join(", ")}`)
       const missing = (hit.schema.required ?? []).filter((k) => rest[k] === undefined)
